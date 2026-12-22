@@ -25,10 +25,15 @@
   <div id="reading">
     <p id="where">Pick a spot on the map, or search for one, to see how dark its sky is.</p>
   </div>
+  <div id="views" role="radiogroup" aria-label="What the colours show">
+    <label><input type="radio" name="view" value="overhead" checked><b hidden></b><span>Overhead</span></label>
+    <label><input type="radio" name="view" value="whole"><b hidden></b><span>Whole sky</span></label>
+  </div>
+  <div id="more"></div>
   <div id="scale">
     <div id="bar"><i id="mark" hidden></i></div>
     <div id="ticks" aria-hidden="true"></div>
-    <p id="units">Sky brightness overhead in mag/arcsec². Higher is darker.</p>
+    <p id="units"></p>
   </div>
 </section>
 <p id="notice" role="alert" hidden></p>

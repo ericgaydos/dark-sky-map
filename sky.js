@@ -1,15 +1,17 @@
 // The brightness data: reading it, naming it and colouring it.
 const Z = 7, T = 512
-const archive = new pmtiles.PMTiles(new URL('data/sky.pmtiles', import.meta.url).href)
+const archive = file => new pmtiles.PMTiles(new URL(file, import.meta.url).href)
+// Two maps on one scale: straight overhead, and the average over the whole visible sky. 22 is a natural sky in both.
+const MAPS = { overhead: archive('data/sky.pmtiles'), whole: archive('data/allsky.pmtiles') }
 const cache = new Map()
 
 /** Brightness bytes for one tile, or null where the map has no data. */
-function tile(z, x, y) {
-  const key = `${z}/${x}/${y}`
+function tile(view, z, x, y) {
+  const key = `${view}/${z}/${x}/${y}`
   let p = cache.get(key)
   if (p) cache.delete(key)                       // re-inserted below, so the oldest entry is always first
   else {
-    p = archive.getZxy(z, x, y).then(r => {
+    p = MAPS[view].getZxy(z, x, y).then(r => {
       if (!r) return null
       const a = new Uint8Array(r.data)
       for (let i = 0; i < a.length; i += T)      // undo the left-difference used in make_tiles.py
@@ -25,13 +27,13 @@ function tile(z, x, y) {
 
 const mag = v => 16 + (v - 1) * .025
 
-/** Brightness at a point in mag/arcsec², or null where the map has no data. */
-export async function skyAt(lng, lat) {
+/** Brightness at a point for 'overhead' or 'whole', or null where the map has no data. */
+export async function skyAt(view, lng, lat) {
   const n = T << Z, s = Math.sin(lat * Math.PI / 180)
   const px = Math.floor((((lng + 180) / 360) % 1 + 1) % 1 * n)
   const py = Math.floor((.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)
   if (py < 0 || py >= n) return null
-  const a = await tile(Z, Math.floor(px / T), Math.floor(py / T))
+  const a = await tile(view, Z, Math.floor(px / T), Math.floor(py / T))
   const v = a && a[(py % T) * T + px % T]
   return v ? mag(v) : null
 }
@@ -40,7 +42,8 @@ export async function skyAt(lng, lat) {
 export const artificial = m => Math.max(0, 10 ** ((22 - m) / 2.5) - 1)
 
 // The first two limits are the ones the Sky Tracker device uses.
-const NAMES = [[21.9, 'Very dark'], [21.5, 'Fairly dark'], [20.5, 'Some light pollution'], [19, 'Bright, like a suburb'], [0, 'Very bright, like a city']]
+const NAMES = [[21.9, 'Very dark overhead.'], [21.5, 'Fairly dark overhead.'], [20.5, 'Some light pollution overhead.'],
+  [19, 'Bright overhead, like a suburb.'], [0, 'Very bright overhead, like a city.']]
 export const describe = m => NAMES.find(([limit]) => m >= limit - 1e-9)[1]
 
 // Colour stops: mag/arcsec², red, green, blue, opacity. Lightness rises steadily so brighter sky always looks brighter.
@@ -66,10 +69,10 @@ export const along = m => Math.sqrt(Math.min(1, Math.max(0, (DARKEST - m) / (DAR
 export const gradient = 'linear-gradient(90deg,' + STOPS.map(([m, r, g, b, o]) =>
   `rgba(${r},${g},${b},${o}) ${(along(m) * 100).toFixed(1)}%`).join() + ')'
 
-/** MapLibre protocol: sky://z/x/y gives the coloured picture of a tile. */
+/** MapLibre protocol: sky://view/z/x/y gives the coloured picture of a tile. */
 export async function skyProtocol({ url }) {
-  const [z, x, y] = url.slice(6).split('/').map(Number)
-  const a = await tile(z, x, y), image = new ImageData(T, T), out = new Uint32Array(image.data.buffer)
+  const [view, ...zxy] = url.slice(6).split('/')
+  const a = await tile(view, ...zxy.map(Number)), image = new ImageData(T, T), out = new Uint32Array(image.data.buffer)
   if (a) for (let i = 0; i < out.length; i++) out[i] = palette[a[i]]
   else out.fill(palette[0])
   return { data: await createImageBitmap(image) }

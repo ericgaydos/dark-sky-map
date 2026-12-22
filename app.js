@@ -27,11 +27,12 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-ri
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, timeout: 15000 }, fitBoundsOptions: { maxZoom: 9 } })
 map.addControl(locate, 'top-right')
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right')
+const isSky = id => id === 'overhead' || id === 'whole'
 map.on('error', e => {
   console.warn(e.error)
-  if (e.sourceId === 'sky') notice('The sky brightness data did not load. Check your connection and reload the page.')
+  if (isSky(e.sourceId)) notice('The sky brightness data did not load. Check your connection and reload the page.')
 })
-map.on('data', e => { if (e.sourceId === 'sky' && e.tile) notice('') })
+map.on('data', e => { if (isSky(e.sourceId) && e.tile) notice('') })
 
 const marker = new maplibregl.Marker({ color: '#f3e9b8' })
 let turn = 0
@@ -41,49 +42,75 @@ function mark(m) {
   if (m !== null) $('mark').style.left = along(m) * 100 + '%'
 }
 
-function explain(m) {
-  const a = artificial(m)
-  if (a < .01) return 'No measurable artificial light overhead.'
-  if (a < 1) return `Artificial light adds ${Math.round(a * 100)}% to the natural night sky.`
-  return `The sky is ${(a + 1).toFixed(a < 9 ? 1 : 0)} times as bright as a natural night sky.`
+const amount = a => a < .01 ? 'no brighter' : a < 1 ? `${Math.round(a * 100)}% brighter` : `${(a + 1).toFixed(a < 9 ? 1 : 0)} times as bright`
+
+/** One plain sentence or two about a spot, given its overhead and whole-sky readings. */
+function explain({ overhead, whole }) {
+  const a = artificial(overhead), b = artificial(whole)
+  const p = el('p', { id: 'explain' }, el('strong', { textContent: describe(overhead) + ' ' }))
+  p.append(a < .01 && b < .01 ? 'No measurable artificial light anywhere in the sky.'
+    : `Compared with a natural sky: ${amount(a)} straight up, ${amount(b)} averaged over the whole sky.`)
+  if (overhead >= 21.5 && b >= .33) p.append(' Expect some town glow low in the sky.')
+  return p
 }
 
-let picked = null                                // the point shown in the panel
+let view = 'overhead', picked = null             // the map being shown, and the readings in the panel
+const radio = v => document.querySelector(`#views input[value=${v}]`)
+const UNITS = { overhead: 'Brightness straight overhead in mag/arcsec². Higher is darker.',
+  whole: 'Average over the whole sky, on the same scale: 22 is a natural sky.' }
+function setView(v) {
+  view = v
+  radio(v).checked = true
+  $('units').textContent = UNITS[v]
+  mark(picked && picked[v])
+  const show = () => { for (const id of ['overhead', 'whole']) map.setLayoutProperty(id, 'visibility', id === v ? 'visible' : 'none') }
+  if (map.getLayer('overhead')) show(); else map.once('styledata', show)
+}
+$('views').onchange = e => { setView(e.target.value); setAddress('view', view === 'whole' ? 'whole' : '') }
+
 async function pick({ lng, lat, name, detail }) {
   const mine = ++turn
   lng = ((lng + 180) % 360 + 360) % 360 - 180
   marker.setLngLat([lng, lat]).addTo(map)
   const spot = `${lat.toFixed(4)}, ${lng.toFixed(4)}`
-  setPoint(`${lat.toFixed(4)},${lng.toFixed(4)}`)
-  let m
-  try { m = await skyAt(lng, lat) } catch {
+  setAddress('p', `${lat.toFixed(4)},${lng.toFixed(4)}`)
+  let overhead, whole
+  try { [overhead, whole] = await Promise.all([skyAt('overhead', lng, lat), skyAt('whole', lng, lat)]) } catch {
     if (mine === turn) $('reading').replaceChildren(el('p', { id: 'where' }, 'The sky brightness here did not load. Check your connection and pick the spot again.'))
     return
   }
   if (mine !== turn) return
-  picked = m
-  mark(m)
-  const where = name ? el('p', { id: 'where' }, name, el('small', { textContent: [detail, spot].filter(Boolean).join(' · ') })) : el('p', { id: 'where' }, spot)
+  document.body.classList.add('picked')
+  if (innerWidth < 640) document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+  picked = overhead === null || whole === null ? null : { overhead, whole }
+  mark(picked && picked[view])
+  for (const v of ['overhead', 'whole']) {
+    const b = radio(v).nextElementSibling
+    b.hidden = !picked
+    b.textContent = picked ? picked[v].toFixed(2) : ''
+  }
   const copy = el('button', { type: 'button', textContent: 'Copy link' })
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Copied' } catch { copy.textContent = 'Copy failed' }
     setTimeout(() => { copy.textContent = 'Copy link' }, 1500)
   }
-  $('reading').replaceChildren(where,
-    ...m === null ? [el('p', { id: 'explain' }, 'The map has no data this far north or south. It covers 75° N to 65° S.')]
-      : [el('p', { id: 'value' }, el('b', { textContent: m.toFixed(2) }), el('span', { textContent: describe(m) })), el('p', { id: 'explain' }, explain(m))],
+  $('reading').replaceChildren(name ? el('p', { id: 'where' }, name, el('small', { textContent: [detail, spot].filter(Boolean).join(' · ') })) : el('p', { id: 'where' }, spot))
+  $('more').replaceChildren(
+    picked ? explain(picked) : el('p', { id: 'explain' }, 'The map has no data this far north or south. It covers 75° N to 65° S.'),
     el('div', { id: 'actions' },
       el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' }), copy))
 }
 
-// The address keeps the picked point next to the map position MapLibre writes, so a copied link reopens both.
-const getPoint = () => location.hash.match(/[#&]p=(-?[\d.]+),(-?[\d.]+)/)
-function setPoint(p) {
-  const rest = location.hash.slice(1).split('&').filter(s => s && !s.startsWith('p='))
-  history.replaceState(history.state, '', '#' + [...rest, 'p=' + p].join('&'))
+// The address keeps the picked point and the view next to the map position MapLibre writes, so a copied link reopens all three.
+const fromHash = key => location.hash.slice(1).split('&').find(s => s.startsWith(key + '='))?.slice(key.length + 1)
+function setAddress(key, value) {
+  const rest = location.hash.slice(1).split('&').filter(s => s && !s.startsWith(key + '='))
+  if (value) rest.push(key + '=' + value)
+  history.replaceState(history.state, '', '#' + rest.join('&'))
 }
 function fromAddress() {
-  const p = getPoint()
+  setView(fromHash('view') === 'whole' ? 'whole' : 'overhead')
+  const p = fromHash('p')?.match(/^(-?[\d.]+),(-?[\d.]+)$/)
   if (p && Math.abs(p[1]) <= 90) pick({ lat: +p[1], lng: +p[2] })
 }
 fromAddress()
@@ -99,10 +126,10 @@ if (matchMedia('(hover: hover)').matches) {
   map.on('mousemove', async e => {
     const mine = ++hover
     if (map.getZoom() < 4) return                // the full-detail tiles are too many to fetch when zoomed far out
-    const m = await skyAt(e.lngLat.lng, e.lngLat.lat).catch(() => null)
+    const m = await skyAt(view, e.lngLat.lng, e.lngLat.lat).catch(() => null)
     if (mine === hover) mark(m)
   })
-  map.on('mouseout', () => { hover++; mark(picked) })
+  map.on('mouseout', () => { hover++; mark(picked && picked[view]) })
 }
 
 setupSearch(p => {

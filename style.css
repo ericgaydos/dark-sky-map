@@ -30,12 +30,21 @@ p { margin: 0; }
   position: fixed; left: var(--edge); bottom: max(12px, env(safe-area-inset-bottom)); width: 340px; z-index: 2;
   padding: 14px 16px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
 }
-#reading { padding-bottom: 14px; }
+#reading { padding-bottom: 10px; }
 #where { overflow-wrap: anywhere; }
 #where small { display: block; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
-#value { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 2px; }
-#value b { font-size: 38px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-#value span { font-size: 17px; font-weight: 600; }
+#views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#views label { position: relative; display: block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+#views label:hover { background: #1a2130; }
+#views label:has(:checked) { border-color: var(--focus); background: #1f2634; }
+#views label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+#views input { position: absolute; opacity: 0; pointer-events: none; }
+#views b { display: block; font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#views span { color: var(--soft); }
+#views label:has(:checked) span { color: var(--ink); }
+#more { padding: 10px 0 14px; }
+#more:empty { padding: 7px 0; }
+#explain strong { color: var(--ink); font-weight: 600; }
 #explain { color: var(--soft); }
 #actions { display: flex; gap: 8px; margin-top: 12px; }
 #actions a, #actions button {
@@ -68,6 +77,8 @@ p { margin: 0; }
 @media (max-width: 640px) {
   #panel { left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 12px 12px 0 0;
            padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  #reading { padding-bottom: 12px; }
+  .picked #units { display: none; }
+  #views label { padding: 6px 12px; }
+  #views b { font-size: 26px; }
   .maplibregl-ctrl-bottom-right { bottom: var(--panel-height, 0); }
 }

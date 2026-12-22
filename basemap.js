@@ -11,18 +11,24 @@ const label = (id, layer, size, color, extra = {}, layout = {}) => ({ id, type: 
   layout: { 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'text-max-width': 8, ...layout },
   paint: { 'text-color': color, 'text-halo-color': 'rgba(8,10,16,.85)', 'text-halo-width': 1.3 }, ...extra })
 
+const sky = view => ({ type: 'raster', tiles: [`sky://${view}/{z}/{x}/{y}`], tileSize: 512, maxzoom: 7,
+  attribution: 'Light: <a href="https://eogdata.mines.edu/products/vnl/">EOG VIIRS</a> 2024-25 | Towns: <a href="https://www.geonames.org/">GeoNames</a>' })
+const skyLayer = (view, visibility) => ({ id: view, type: 'raster', source: view, layout: { visibility },
+  paint: { 'raster-opacity': by(5, .9, 10, .72, 14, .5), 'raster-fade-duration': 150 } })
+
 export const style = {
   version: 8,
   glyphs: `${HOST}/fonts/{fontstack}/{range}.pbf`,
   sources: {
     osm: { type: 'vector', url: `${HOST}/planet` },
-    sky: { type: 'raster', tiles: ['sky://{z}/{x}/{y}'], tileSize: 512, maxzoom: 7,
-           attribution: 'Light: <a href="https://eogdata.mines.edu/products/vnl/">EOG VIIRS</a> 2024-25 | Towns: <a href="https://www.geonames.org/">GeoNames</a>' }
+    overhead: sky('overhead'),
+    whole: sky('whole')
   },
   layers: [
     { id: 'land', type: 'background', paint: { 'background-color': '#151922' } },
     fill('water', 'water', '#07090e'),
-    { id: 'sky', type: 'raster', source: 'sky', paint: { 'raster-opacity': by(5, .9, 10, .72, 14, .5), 'raster-fade-duration': 150 } },
+    skyLayer('overhead', 'visible'),
+    skyLayer('whole', 'none'),
     line('river', 'waterway', '#07090e', by(8, .5, 14, 2), { minzoom: 8 }, { 'line-opacity': .6 }),
     line('shore', 'water', '#07090e', by(3, .5, 10, 1.2), {}, { 'line-opacity': .7 }),
     line('park', 'park', '#c6e6c0', by(6, .5, 12, 1.4), { minzoom: 6 }, { 'line-opacity': .35, 'line-dasharray': [3, 2] }),
