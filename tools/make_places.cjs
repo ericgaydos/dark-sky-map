@@ -1,4 +1,4 @@
-// Town list for the search box: node make_places.cjs ../docs/data/places.txt   (needs: npm i all-the-cities)
+// Town list for the search box: node make_places.cjs ../data/places.txt   (needs: npm i all-the-cities)
 // One line per town, largest first: name, US state, country code, latitude, longitude.
 const fs = require('fs'), cities = require('all-the-cities')
 cities.sort((a, b) => b.population - a.population)

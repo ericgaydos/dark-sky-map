@@ -1,18 +1,20 @@
 # Dark sky map
 
 A worldwide map of how dark the night sky is. Search for a place, or pick any point, to read its sky brightness.
-It is a static page in `docs/`, with no build step and no keys.
+It is a static page with no build step and no keys. GitHub Pages serves it from the top level of the `main` branch.
+
+Live at https://ericgaydos.github.io/dark-sky-map/
 
 | Path | What it is |
 |---|---|
-| `docs/` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
-| `docs/data/sky.pmtiles` | Sky brightness tiles, made from `skybright.bin` by `tools/make_tiles.py`. |
-| `docs/data/places.txt` | About 135,000 towns for instant search, made by `tools/make_places.cjs`. |
-| `docs/vendor/` | MapLibre GL JS 6.23.1 and PMTiles 4.5.0, unchanged apart from removed source map links. |
+| `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
+| `data/sky.pmtiles` | Sky brightness tiles, made from `skybright.bin` by `tools/make_tiles.py`. |
+| `data/places.txt` | About 135,000 towns for instant search, made by `tools/make_places.cjs`. |
+| `vendor/` | MapLibre GL JS 6.23.1 and PMTiles 4.5.0, unchanged apart from removed source map links. |
 
 ## Run it locally
 
-Any static server that supports range requests works, such as `npx http-server docs`. Python's `http.server` does not.
+Any static server that supports range requests works, such as `npx http-server .`. Python's `http.server` does not.
 
 ## What it sends to other services
 

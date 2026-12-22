@@ -1,4 +1,4 @@
-"""Turn skybright.bin into web map tiles: python make_tiles.py skybright.bin ../docs/data/sky.pmtiles
+"""Turn skybright.bin into web map tiles: python make_tiles.py skybright.bin ../data/sky.pmtiles
 
 Each tile is 512 x 512 bytes, one brightness value per pixel in the same scale as the .bin file
 (0 is no data, otherwise 16.00 + (v - 1) * 0.025 mag/arcsec2), stored as the difference from the pixel
