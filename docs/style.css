@@ -1,0 +1,73 @@
+:root {
+  color-scheme: dark;
+  --ink: #e9ecf2; --soft: #a3abba; --panel: #11151efa; --line: #2a3140; --focus: #f3e9b8;
+  --edge: max(12px, env(safe-area-inset-left));
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0e14; color: var(--ink); overflow: hidden; }
+#map { position: fixed; inset: 0; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+#search { position: fixed; top: max(12px, env(safe-area-inset-top)); left: var(--edge); width: min(340px, calc(100vw - 76px)); z-index: 3; }
+#q {
+  width: 100%; height: 44px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+#q::placeholder { color: var(--soft); opacity: 1; }
+#results {
+  list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(380px, 55vh); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+#results li { padding: 9px 10px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+#results li small { display: block; color: var(--soft); font-size: 13px; }
+#results li[aria-selected=true], #results li[role=option]:hover { background: #232a38; }
+#results li.info { color: var(--soft); cursor: default; }
+
+#panel {
+  position: fixed; left: var(--edge); bottom: max(12px, env(safe-area-inset-bottom)); width: 340px; z-index: 2;
+  padding: 14px 16px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+#reading { padding-bottom: 14px; }
+#where { overflow-wrap: anywhere; }
+#where small { display: block; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+#value { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 2px; }
+#value b { font-size: 38px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#value span { font-size: 17px; font-weight: 600; }
+#explain { color: var(--soft); }
+#actions { display: flex; gap: 8px; margin-top: 12px; }
+#actions a, #actions button {
+  flex: 1; padding: 9px 8px; text-align: center; font: inherit; color: var(--ink); text-decoration: none; cursor: pointer;
+  background: #1f2634; border: 1px solid var(--line); border-radius: 6px;
+}
+#actions a:hover, #actions button:hover { background: #2a3345; }
+#bar { position: relative; height: 10px; border-radius: 2px; }
+#mark { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px #11151e; }
+#ticks { position: relative; height: 20px; margin-top: 5px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#ticks span { position: absolute; transform: translateX(-50%); }
+#ticks span:first-child { transform: none; }
+#ticks span:last-child { transform: translateX(-100%); }
+#units { font-size: 12px; color: var(--soft); }
+
+#notice {
+  position: fixed; z-index: 4; top: 72px; left: var(--edge); width: min(340px, calc(100vw - 24px)); padding: 10px 14px;
+  background: #3b2320; border: 1px solid #7a4138; border-radius: 8px;
+}
+
+.maplibregl-ctrl-group { background: var(--panel); border: 1px solid var(--line); box-shadow: none !important; }
+.maplibregl-ctrl-group button { width: 42px; height: 42px; }
+.maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(.9); }
+.maplibregl-ctrl-top-right { top: max(2px, calc(env(safe-area-inset-top) - 10px)); }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--panel); color: var(--soft); }
+.maplibregl-ctrl-attrib a { color: var(--soft); }
+.maplibregl-ctrl-attrib-button { filter: invert(.85); }
+
+@media (max-width: 640px) {
+  #panel { left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 12px 12px 0 0;
+           padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #reading { padding-bottom: 12px; }
+  .maplibregl-ctrl-bottom-right { bottom: var(--panel-height, 0); }
+}

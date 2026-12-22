@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dark sky map</title>
+<meta name="description" content="How dark is the night sky here? A worldwide map of light pollution you can search and zoom.">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0e14'/%3E%3Cpath d='M16 5l2.6 8.4L27 16l-8.4 2.6L16 27l-2.6-8.4L5 16l8.4-2.6z' fill='%23f3e9b8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/pmtiles.js" defer></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="map"></div>
+
+<form id="search" role="search" autocomplete="off">
+  <input id="q" type="search" placeholder="Search for a place" aria-label="Search for a place or coordinates"
+         role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" enterkeyhint="search" spellcheck="false">
+  <ul id="results" role="listbox" aria-label="Places" hidden></ul>
+</form>
+
+<section id="panel" aria-live="polite">
+  <div id="reading">
+    <p id="where">Pick a spot on the map, or search for one, to see how dark its sky is.</p>
+  </div>
+  <div id="scale">
+    <div id="bar"><i id="mark" hidden></i></div>
+    <div id="ticks" aria-hidden="true"></div>
+    <p id="units">Sky brightness overhead in mag/arcsec². Higher is darker.</p>
+  </div>
+</section>
+<p id="notice" role="alert" hidden></p>
+</body>
+</html>
