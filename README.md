@@ -9,6 +9,8 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 | Path | What it is |
 |---|---|
 | `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
+| `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
+| `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
 | `data/sky.pmtiles` | Brightness straight overhead, made from `skybright.bin` by `tools/make_tiles.py`. |
 | `data/allsky.pmtiles` | Whole-sky average, made the same way from `allsky.bin`. |
 | `data/places.txt` | About 135,000 towns for instant search, made by `tools/make_places.cjs`. |
@@ -18,11 +20,23 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 
 Any static server that supports range requests works, such as `npx http-server .`. Python's `http.server` does not.
 
+## The navigator
+
+A place counts as a dark sky when its whole-sky score is 21.7 or darker, both at the spot and averaged over the circle of
+3 km radius around it. The model already spreads light smoothly, so single-cell dark spots hardly occur. The average
+mostly keeps the arrow off slivers and off the very edge of a dark area. In a trial on 120 large towns in each of five regions,
+3 km moved the answer 1 to 3 km further on average. A 10 km radius started to drop real dark areas, moving some answers by over 200 km.
+
+The arrow only points at land within about 1 km of a public road and on the same road network as the start, unless there is
+no such place. Distance and direction are along a straight line. Phones give magnetic headings, which `north.js` corrects
+to true north. If the map changes, run `tools/make_navigator.py` again.
+
 ## What it sends to other services
 
 - OpenFreeMap serves the OpenStreetMap roads and names, so it sees which part of the map is on screen.
 - OpenStreetMap's Nominatim gets the search text, only when you ask it to search everywhere.
-- Town suggestions and brightness readings come from the site's own files.
+- Town suggestions, brightness readings and the navigator's search come from the site's own files. The navigator fetches only the parts near you, so
+  GitHub could tell roughly which area you are in, but your position itself is not sent.
 
 ## The whole-sky score
 

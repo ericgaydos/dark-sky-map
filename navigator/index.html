@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dark sky navigator</title>
+<meta name="description" content="An arrow to the nearest dark sky, and how far away it is.">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0e14'/%3E%3Cpath d='M16 5l8 21-8-5-8 5z' fill='%23f3e9b8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="navigator.css">
+<script src="../vendor/pmtiles.js" defer></script>
+<script type="module" src="navigator.js"></script>
+</head>
+<body>
+<form id="search" role="search" autocomplete="off">
+  <input id="q" type="search" placeholder="Start from another place" aria-label="Start from another place or coordinates"
+         role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" enterkeyhint="search" spellcheck="false">
+  <ul id="results" role="listbox" aria-label="Places" hidden></ul>
+</form>
+
+<main data-state="start">
+  <svg id="dial" viewBox="-100 -100 200 200" aria-hidden="true">
+    <g id="ring"></g>
+    <path id="arrow" d="M0-74 25 50 0 32-25 50Z"/>
+    <path id="star" d="M0-50 9-9 50 0 9 9 0 50-9 9-50 0-9-9Z"/>
+  </svg>
+  <div id="answer" role="status">
+    <h1 id="main">Find the nearest dark sky</h1>
+    <p id="way"></p>
+    <p id="sky"></p>
+  </div>
+  <button id="go" type="button">Point me there</button>
+  <nav id="links" hidden>
+    <a id="directions" target="_blank" rel="noopener">Directions</a>
+    <a id="onmap">See it on the map</a>
+  </nav>
+  <p id="hint">Uses your location and compass. Your exact location is never sent.</p>
+</main>
+</body>
+</html>

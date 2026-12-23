@@ -1,0 +1,37 @@
+/* The tokens and the search box come from ../style.css. */
+html, body { height: auto; overflow: visible; }
+#search { left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); }
+main {
+  min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  padding: calc(max(12px, env(safe-area-inset-top)) + 56px) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+#dial { width: min(84vw, 42svh, 440px); aspect-ratio: 1; flex: none; }
+#ring line { stroke: #465066; stroke-width: 1; }
+#ring line.main { stroke: var(--soft); stroke-width: 1.6; }
+#ring text { fill: var(--soft); font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+#ring text.north { fill: var(--ink); }
+#arrow, #star { fill: var(--focus); }
+#star { display: none; }
+[data-state=start] #arrow, [data-state=busy] #arrow, [data-state=stuck] #arrow { fill: #2a3140; }
+[data-state=dark] #arrow { display: none; }
+[data-state=dark] #star { display: inline; }
+#main { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+[data-state=arrow] #main { font-size: clamp(52px, 16vw, 80px); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+#main small { font-size: .42em; font-weight: 500; letter-spacing: 0; color: var(--soft); margin-left: .2em; }
+#way { font-size: 18px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+#sky, #hint { color: var(--soft); font-variant-numeric: tabular-nums; }
+#sky { margin-top: 4px; }
+p:empty { display: none; }
+#hint { max-width: 36ch; font-size: 13px; text-wrap: balance; }
+#go, #links a {
+  font: inherit; color: var(--ink); text-decoration: none; cursor: pointer; background: #1f2634; border: 1px solid var(--line); border-radius: 8px; padding: 11px 18px;
+}
+#go { font-size: 17px; font-weight: 600; padding: 13px 26px; background: var(--focus); border-color: var(--focus); color: #14161c; }
+#go.quiet { font-size: 15px; font-weight: 400; padding: 11px 18px; background: #1f2634; border-color: var(--line); color: var(--ink); }
+#links { display: flex; gap: 8px; }
+#links a:hover, #go.quiet:hover { background: #2a3345; }
+
+@media (orientation: landscape) and (max-height: 560px) {
+  main { display: grid; grid-template-columns: auto minmax(0, 24rem); column-gap: 32px; row-gap: 12px; align-content: center; justify-items: start; text-align: left; }
+  #dial { grid-row: 1 / span 5; align-self: center; width: min(44vw, calc(100svh - 100px)); }
+}
