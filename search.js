@@ -78,7 +78,6 @@ export function setupSearch(go) {
       li.id = 'r' + i; li.role = 'option'; li.ariaSelected = 'false'
       li.append(p.name)
       if (p.detail) { const s = document.createElement('small'); s.textContent = p.detail; li.append(s) }
-      li.onpointerdown = e => e.preventDefault()  // keep focus in the box
       li.onclick = () => choose(p)
       return li
     }))
@@ -123,11 +122,15 @@ export function setupSearch(go) {
   }
   q.oninput = suggest
   q.onfocus = () => { towns().catch(() => {}); if (q.value) { q.select(); suggest() } }
-  q.onblur = () => { turn++; show([]) }
+  // Losing focus must not close the list: a phone takes focus away when its keyboard closes, or just before a tap on
+  // a result counts. Close it only when the person taps elsewhere or tabs away.
+  const close = () => { turn++; show([]) }
+  addEventListener('pointerdown', e => { if (!form.contains(e.target)) close() }, true)
+  form.addEventListener('focusout', e => { if (e.relatedTarget && !form.contains(e.relatedTarget)) close() })
   q.onkeydown = e => {
     if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); select(active + 1) }
     else if (e.key === 'ArrowUp' && rows.length) { e.preventDefault(); select(active < 0 ? -1 : active - 1) }
-    else if (e.key === 'Escape') { turn++; show([]) }
+    else if (e.key === 'Escape') close()
   }
   form.onsubmit = async e => {
     e.preventDefault()
