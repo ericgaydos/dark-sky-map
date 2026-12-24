@@ -19,23 +19,24 @@
   <ul id="results" role="listbox" aria-label="Places" hidden></ul>
 </form>
 
-<main data-state="start">
+<main data-state="busy">
   <svg id="dial" viewBox="-100 -100 200 200" aria-hidden="true">
     <g id="ring"></g>
     <path id="arrow" d="M0-74 25 50 0 32-25 50Z"/>
     <path id="star" d="M0-50 9-9 50 0 9 9 0 50-9 9-50 0-9-9Z"/>
   </svg>
   <div id="answer" role="status">
-    <h1 id="main">Find the nearest dark sky</h1>
+    <h1 id="main">Finding where you are…</h1>
     <p id="way"></p>
     <p id="sky"></p>
   </div>
-  <button id="go" type="button">Point me there</button>
+  <button id="go" type="button" hidden></button>
+  <p id="tap" hidden>North is up. Tap anywhere to turn the arrow with your phone</p>
   <nav id="links" hidden>
     <a id="directions" target="_blank" rel="noopener">Directions</a>
     <a id="onmap">See it on the map</a>
   </nav>
-  <p id="hint">Uses your location and compass. Your exact location is never sent.</p>
+  <p id="hint">Your exact location is never sent.</p>
 </main>
 </body>
 </html>

@@ -12,18 +12,22 @@ export function headingFrom(alpha, beta, gamma, angle = 0) {
 }
 
 /**
- * Starts the compass and calls back with (heading, accuracy in degrees or null). Must be called from a tap: iPhones only ask then.
- * Resolves to false when the person refused.
+ * Starts the compass and calls back with (heading, accuracy in degrees or null). Resolves to 'on', 'refused' or 'tap'.
+ * An iPhone asks for permission only straight after a tap, and remembers the answer until the browser is closed. So call this
+ * on opening, and again from a tap when the answer was 'tap'.
  */
 export async function startCompass(onHeading) {
   const E = window.DeviceOrientationEvent
-  if (!E) return true
-  if (E.requestPermission && await E.requestPermission().catch(() => 'denied') !== 'granted') return false
+  if (!E) return 'on'
+  if (E.requestPermission) {
+    const answer = await E.requestPermission().catch(() => 'tap')      // it throws when there was no tap
+    if (answer !== 'granted') return answer === 'tap' ? 'tap' : 'refused'
+  }
   const listen = e => {
     if (typeof e.webkitCompassHeading === 'number') {
       if (e.webkitCompassAccuracy >= 0) onHeading(turn(e.webkitCompassHeading + screenAngle()), e.webkitCompassAccuracy)
     } else if (e.absolute && e.alpha !== null) onHeading(headingFrom(e.alpha, e.beta, e.gamma, screenAngle()), null)
   }
   addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', listen)
-  return true
+  return 'on'
 }

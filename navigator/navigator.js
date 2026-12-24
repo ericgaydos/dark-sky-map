@@ -17,7 +17,7 @@ for (let d = 0; d < 360; d += 10) {
 
 let from = null                                  // where the arrow starts: { lat, lng, name }, with a name when it was searched for
 let place = null                                 // what nearest() found from there
-let heading = null, unsure = false, asked = false, refused = false, waited = false     // the compass, in true degrees
+let heading = null, unsure = false, compass = 'asking', waited = false     // the compass, in true degrees
 let watch = null, turn = 0
 
 // The dial turns with the phone. Each part keeps easing towards where it should be, by the shorter way round.
@@ -49,12 +49,13 @@ function say(state, main, way = '') {
 }
 function hints() {
   const s = root.dataset.state
-  if (s === 'start') return
+  $('tap').hidden = compass !== 'tap' || s !== 'arrow'
+  if (s === 'busy') return
   const parts = []
   if (s === 'arrow') {
     if (place.across) parts.push('No dark sky can be reached by road from here, so this one is across water.')
-    if (heading === null && refused) parts.push('The compass is off, so north is at the top. To turn it on, reopen this page and allow motion access.')
-    else if (heading === null && (waited || !asked)) parts.push('North is at the top.')
+    if (heading === null && compass === 'refused') parts.push('The compass is off, so north is at the top. To turn it on, close the browser fully, reopen this page and allow motion access.')
+    else if (heading === null && waited) parts.push('North is at the top.')
     else if (unsure) parts.push('The compass is unsure. Move away from metal and tilt the phone in a figure eight.')
     parts.push(RULE)
   }
@@ -116,22 +117,46 @@ function onNoPosition(e) {
 }
 function stopWatching() { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null }
 
-$('go').onclick = async () => {
-  const retry = from && !from.name && !place
-  if (!asked) {
-    asked = true
-    // Ask for the compass first: iPhones only allow the question straight after a tap.
-    refused = !await startCompass(onHeading)
-    setTimeout(() => { waited = true; hints() }, 1500)
-  }
-  if (retry && watch !== null) return find(from)
+// Everything starts on opening. The one exception is the compass on an iPhone, which needs a tap the first time.
+async function wake() {
+  if (compass === 'on' || compass === 'refused') return
+  compass = await startCompass(onHeading)
+  if (compass === 'on') setTimeout(() => { waited = true; hints() }, 1500)
+  hints()
+}
+// On main, not document: an iPhone sends no click for plain text unless something inside the body listens for it.
+root.addEventListener('click', e => {
+  if (!e.target.closest('a')) wake()
+  stayOn()
+})
+
+// Keep the screen on while the page is showing. The browser drops this whenever the page is hidden.
+let lock = null
+async function stayOn() {
+  if (!navigator.wakeLock || document.hidden || (lock && !lock.released)) return
+  try { lock = await navigator.wakeLock.request('screen') } catch { /* an iPhone needs a tap first, or the battery is low */ }
+}
+
+function follow() {
   stopWatching()
+  if (!navigator.geolocation) return onNoPosition({ code: 2 })
+  // The phone's last known position gives an answer at once. The watch then corrects it and follows along.
+  if (!from) navigator.geolocation.getCurrentPosition(at => { if (!from) onPosition(at) }, () => {}, { maximumAge: Infinity, timeout: 5000 })
+  watch = navigator.geolocation.watchPosition(onPosition, onNoPosition, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 })
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return
+  stayOn()
+  if (watch !== null) follow()                   // a phone may stop the watch while the page is in the background
+})
+
+$('go').onclick = () => {
+  if (from && !from.name && !place) return find(from)                      // the map had not loaded
   turn++; from = null; place = null
   $('q').value = ''
   history.replaceState(null, '', location.pathname + location.search)
   say('busy', 'Finding where you are…'); button(''); hints()
-  if (!navigator.geolocation) return onNoPosition({ code: 2 })
-  watch = navigator.geolocation.watchPosition(onPosition, onNoPosition, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 })
+  follow()
 }
 
 function startFrom(p) {
@@ -142,3 +167,6 @@ function startFrom(p) {
 setupSearch(startFrom)
 const p = location.hash.match(/^#p=(-?[\d.]+),(-?[\d.]+)$/)
 if (p && Math.abs(p[1]) <= 90) startFrom({ lat: +p[1], lng: +p[2] })
+else follow()
+wake()
+stayOn()

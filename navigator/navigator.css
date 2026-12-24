@@ -12,7 +12,7 @@ main {
 #ring text.north { fill: var(--ink); }
 #arrow, #star { fill: var(--focus); }
 #star { display: none; }
-[data-state=start] #arrow, [data-state=busy] #arrow, [data-state=stuck] #arrow { fill: #2a3140; }
+[data-state=busy] #arrow, [data-state=stuck] #arrow { fill: #2a3140; }
 [data-state=dark] #arrow { display: none; }
 [data-state=dark] #star { display: inline; }
 #main { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
@@ -21,6 +21,7 @@ main {
 #way { font-size: 18px; margin-top: 8px; font-variant-numeric: tabular-nums; }
 #sky, #hint { color: var(--soft); font-variant-numeric: tabular-nums; }
 #sky { margin-top: 4px; }
+#tap { max-width: 26ch; font-size: 17px; font-weight: 600; color: var(--focus); text-wrap: balance; }
 p:empty { display: none; }
 #hint { max-width: 36ch; font-size: 13px; text-wrap: balance; }
 #go, #links a {
@@ -33,5 +34,5 @@ p:empty { display: none; }
 
 @media (orientation: landscape) and (max-height: 560px) {
   main { display: grid; grid-template-columns: auto minmax(0, 24rem); column-gap: 32px; row-gap: 12px; align-content: center; justify-items: start; text-align: left; }
-  #dial { grid-row: 1 / span 5; align-self: center; width: min(44vw, calc(100svh - 100px)); }
+  #dial { grid-row: 1 / span 6; align-self: center; width: min(44vw, calc(100svh - 100px)); }
 }

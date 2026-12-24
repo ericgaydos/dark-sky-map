@@ -28,7 +28,10 @@ mostly keeps the arrow off slivers and off the very edge of a dark area. In a tr
 3 km moved the answer 1 to 3 km further on average. A 10 km radius started to drop real dark areas, moving some answers by over 200 km.
 
 The arrow only points at land within about 1 km of a public road and on the same road network as the start, unless there is
-no such place. Distance and direction are along a straight line. Phones give magnetic headings, which `north.js` corrects
+no such place. It starts by itself. An iPhone allows the compass only after a tap, and asks again once Safari has been closed, so there the page shows
+the arrow with north at the top until the first tap anywhere.
+
+Distance and direction are along a straight line. Phones give magnetic headings, which `north.js` corrects
 to true north. If the map changes, run `tools/make_navigator.py` again.
 
 ## What it sends to other services
