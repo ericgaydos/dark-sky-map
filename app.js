@@ -2,6 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl.mjs'
 import { style } from './basemap.js'
 import { setupSearch } from './search.js'
 import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js'
+import { setupWeather } from './weather.js'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
@@ -16,7 +17,7 @@ maplibregl.addProtocol('sky', skyProtocol)
 let map
 try {
   map = new maplibregl.Map({ container: 'map', style, hash: 'map', center: [-96, 39], zoom: innerWidth < 640 ? 2.6 : 3.7, minZoom: 1, maxZoom: 17,
-    attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false })
+    attributionControl: { compact: true, customAttribution: 'Clouds: NOAA' }, dragRotate: false, pitchWithRotate: false, touchPitch: false })
 } catch (e) {
   notice('This map needs WebGL, which this browser has turned off or does not support.')
   throw e
@@ -140,4 +141,7 @@ setupSearch(p => {
   pick(p)
 })
 
+const WEATHER = new URL('weather/', import.meta.url).href      // where tools/make_weather.py puts its files
+setupWeather(map, $('weather'), { base: WEATHER, below: 'river', notice }).catch(e => console.warn(e))
+new ResizeObserver(() => document.documentElement.style.setProperty('--weather-height', $('weather').offsetHeight + 'px')).observe($('weather'))
 new ResizeObserver(() => document.documentElement.style.setProperty('--panel-height', $('panel').offsetHeight + 'px')).observe($('panel'))

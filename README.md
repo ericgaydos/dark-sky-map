@@ -9,6 +9,8 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 | Path | What it is |
 |---|---|
 | `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
+| `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of clear hours. See below. |
+| `weather/` | The current forecast pictures, made by `tools/make_weather.py`. Not in the repository yet. |
 | `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
 | `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
 | `data/sky.pmtiles` | Brightness straight overhead, made from `skybright.bin` by `tools/make_tiles.py`. |
@@ -19,6 +21,16 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 ## Run it locally
 
 Any static server that supports range requests works, such as `npx http-server .`. Python's `http.server` does not.
+
+## Tonight's weather
+
+`tools/make_weather.py weather` fetches the newest hourly cloud forecast for the continental US (NOAA's National Blend of Models)
+and writes about 1.4 MB of pictures for the coming night. Run it hourly to keep them current. Without them, or once the forecast has run out,
+the page simply shows no weather controls.
+
+The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
+are a smooth guess, not extra forecast detail. "Clear tonight" shows the share of the dark hours, sun at least 18 degrees below the horizon,
+with 30% cloud or less. It is lilac because the light pollution colours do not use that hue.
 
 ## The navigator
 

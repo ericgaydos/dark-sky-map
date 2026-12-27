@@ -80,5 +80,5 @@ p { margin: 0; }
   .picked #units { display: none; }
   #views label { padding: 6px 12px; }
   #views b { font-size: 26px; }
-  .maplibregl-ctrl-bottom-right { bottom: var(--panel-height, 0); }
+  .maplibregl-ctrl-bottom-right { bottom: calc(var(--panel-height, 0px) + var(--weather-height, 0px)); }
 }
