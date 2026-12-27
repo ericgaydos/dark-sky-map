@@ -51,6 +51,7 @@ function hints() {
   const s = root.dataset.state
   $('tap').hidden = compass !== 'tap' || s !== 'arrow'
   if (s === 'busy') return
+  if (s === 'ready') return set('hint', 'Your phone will ask to use its compass and your location. Your exact location is never sent.')
   const parts = []
   if (s === 'arrow') {
     if (place.across) parts.push('No dark sky can be reached by road from here, so this one is across water.')
@@ -125,9 +126,10 @@ async function wake() {
   hints()
 }
 // On main, not document: an iPhone sends no click for plain text unless something inside the body listens for it.
-root.addEventListener('click', e => {
-  if (!e.target.closest('a')) wake()
+root.addEventListener('click', async e => {
   stayOn()
+  if (!e.target.closest('a')) await wake()
+  if (root.dataset.state === 'ready') { say('busy', 'Finding where you are…'); follow() }
 })
 
 // Keep the screen on while the page is showing. The browser drops this whenever the page is hidden.
@@ -135,6 +137,15 @@ let lock = null
 async function stayOn() {
   if (!navigator.wakeLock || document.hidden || (lock && !lock.released)) return
   try { lock = await navigator.wakeLock.request('screen') } catch { /* an iPhone needs a tap first, or the battery is low */ }
+}
+
+// Start at once, unless both questions are still open on an iPhone. Then one tap asks them one after the other.
+async function begin() {
+  await wake()
+  const location = await navigator.permissions?.query({ name: 'geolocation' }).then(s => s.state, () => 'prompt') ?? 'prompt'
+  if (from || watch !== null) return             // a place was searched for in the meantime
+  if (compass === 'tap' && location === 'prompt') { say('ready', 'Find the nearest dark sky', 'Tap anywhere to begin'); hints() }
+  else follow()
 }
 
 function follow() {
@@ -167,6 +178,6 @@ function startFrom(p) {
 setupSearch(startFrom)
 const p = location.hash.match(/^#p=(-?[\d.]+),(-?[\d.]+)$/)
 if (p && Math.abs(p[1]) <= 90) startFrom({ lat: +p[1], lng: +p[2] })
-else follow()
-wake()
+else begin()
+if (p) wake()
 stayOn()

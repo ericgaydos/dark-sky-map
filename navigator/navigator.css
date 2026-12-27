@@ -12,13 +12,15 @@ main {
 #ring text.north { fill: var(--ink); }
 #arrow, #star { fill: var(--focus); }
 #star { display: none; }
-[data-state=busy] #arrow, [data-state=stuck] #arrow { fill: #2a3140; }
+[data-state=busy] #arrow, [data-state=ready] #arrow, [data-state=stuck] #arrow { fill: #2a3140; }
 [data-state=dark] #arrow { display: none; }
 [data-state=dark] #star { display: inline; }
 #main { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
 [data-state=arrow] #main { font-size: clamp(52px, 16vw, 80px); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 #main small { font-size: .42em; font-weight: 500; letter-spacing: 0; color: var(--soft); margin-left: .2em; }
 #way { font-size: 18px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+[data-state=ready] #way { font-weight: 600; color: var(--focus); }
+[data-state=ready] { cursor: pointer; }
 #sky, #hint { color: var(--soft); font-variant-numeric: tabular-nums; }
 #sky { margin-top: 4px; }
 #tap { max-width: 26ch; font-size: 17px; font-weight: 600; color: var(--focus); text-wrap: balance; }
