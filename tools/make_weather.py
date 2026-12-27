@@ -118,8 +118,8 @@ def main(out):
 
     dark = np.stack([sun_height(t, LAT, LON) <= DARK for t in hours])
     share = (dark & (cover <= CLEAR)).sum(0) / np.maximum(dark.sum(0), 1)
-    # Forecast detail below 50 km or so does not add accuracy, so the overlay is smoothed to about that scale.
-    Image.fromarray(np.rint(gaussian_filter(share * inside, 5) * 255).astype(np.uint8)).convert('RGB').save(folder / 'clear.webp', quality=85, method=6)
+    # The forecast cannot place the edge of the clear sky exactly, so the overlay is blurred by about 40 km each way.
+    Image.fromarray(np.rint(gaussian_filter(share * inside, 14) * 255).astype(np.uint8)).convert('RGB').save(folder / 'clear.webp', quality=85, method=6)
 
     stamp = lambda t: f'{t:%Y-%m-%dT%H:%MZ}'
     text = json.dumps({'version': 1, 'run': stamp(run), 'made': stamp(now), 'folder': name, 'hours': [stamp(t) for t in hours],

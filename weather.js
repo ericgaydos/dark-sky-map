@@ -5,9 +5,9 @@ const HOUR = 3600e3, SPEED = 1.1                 // forecast hours per second wh
 const KEEP = .25, GONE = 2                       // hours after a satellite scan until it starts to give way to the forecast, and has done so
 
 // Lilac is the one soft hue the sky colours do not use, so it reads as weather and not as light pollution.
-const LILAC = [196, 178, 206], EDGE = [226, 214, 232], CLOUD = [225, 230, 238]
-const STEPS = [[.25, .08], [.5, .16], [.75, .25], [.95, .34]]        // share of the dark hours forecast clear, opacity
-const LINE = .75                                                     // outlined at this share
+// It has no steps or outline: a forecast cannot say where the clear sky ends, so the colour fades out instead.
+const LILAC = [196, 178, 206], CLOUD = [225, 230, 238]
+const CLEAR_FROM = .1, CLEAR_TO = .95, CLEAR_MOST = .36              // share of the dark hours forecast clear, and the most opacity
 
 const vec = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`
 const VERTEX = `#version 300 es
@@ -27,10 +27,8 @@ float soft(sampler2D s, vec2 uv) {
 void main() {
   vec4 sum = vec4(0.);
   if (tint > 0.) {
-    float s = soft(clear, at), w = max(fwidth(s), .004), a = 0.;
-    ${STEPS.map(([share, o], i) => `a += ${(o - (i ? STEPS[i - 1][1] : 0)).toFixed(3)} * smoothstep(${share} - w, ${share} + w, s);`).join('\n    ')}
-    float line = (1. - smoothstep(.6, 1.5, abs(s - ${LINE}) / w)) * step(.0041, fwidth(s) + .004) * .5;
-    sum = vec4(mix(${vec(LILAC)}, ${vec(EDGE)}, line) * max(a, line), max(a, line)) * tint;
+    float a = ${CLEAR_MOST} * smoothstep(${CLEAR_FROM}, ${CLEAR_TO}, soft(clear, at)) * tint;
+    sum = vec4(${vec(LILAC)} * a, a);
   }
   if (clouds > 0.) {
     vec2 move = (texture(drift, at).rg * 255. - 128.) / 4. / size;
@@ -161,30 +159,40 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   const add = () => map.addLayer(pictures, map.getLayer(below) ? below : undefined)
   if (map.isStyleLoaded()) add(); else await new Promise(done => map.once('load', () => { add(); done() }))
 
-  const button = (id, text, colour) => { const b = el('button', { type: 'button', id, ariaPressed: 'false' }, el('i', {}), text); b.firstChild.style.background = colour; return b }
-  const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Clear tonight', `rgb(${LILAC})`)
+  const option = (id, text, note, colour) => {
+    const b = el('button', { type: 'button', id, ariaPressed: 'false' }, el('i', {}), el('span', {}, text, el('small', { textContent: note })))
+    b.firstChild.style.background = colour
+    return b
+  }
+  const cloudsButton = option('clouds', 'Clouds', 'Satellite now, then the forecast', `rgb(${CLOUD})`)
+  const clearButton = option('clear', 'Clear tonight', 'Where the night may be clear', `rgb(${LILAC})`)
+  const key = el('div', { id: 'key', hidden: true }, el('i', {}), el('span', { textContent: 'Little of the night' }), el('span', { textContent: 'All night' }))
+  key.firstChild.style.background = `linear-gradient(90deg, rgba(${LILAC},0), rgba(${LILAC},.8))`
+  const menu = el('div', { id: 'weather-menu', hidden: true }, cloudsButton, clearButton, key)
+  const opener = el('button', { type: 'button', id: 'weather-open', title: 'Weather tonight', ariaLabel: 'Weather tonight', ariaExpanded: 'false' })
+  opener.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.75 5.75 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
+  const corner = el('div', { id: 'weather-corner', className: 'maplibregl-ctrl maplibregl-ctrl-group' }, opener, menu)
+  map.addControl({ onAdd: () => corner, onRemove: () => corner.remove() }, 'top-right')
+  const openMenu = on => { menu.hidden = !on; opener.ariaExpanded = String(on) }
+  opener.onclick = () => openMenu(menu.hidden)
+  document.addEventListener('pointerdown', e => {                     // a tap elsewhere closes the menu, and does not also pick a spot
+    if (menu.hidden || corner.contains(e.target)) return
+    openMenu(false)
+    if (!map.getCanvasContainer().contains(e.target)) return
+    const swallow = c => c.stopPropagation()
+    document.addEventListener('click', swallow, { capture: true, once: true })
+    setTimeout(() => document.removeEventListener('click', swallow, true), 700)
+  }, true)
+  corner.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { openMenu(false); opener.focus() } })
+
   const play = el('button', { type: 'button', id: 'play', ariaLabel: 'Play' })
-  const time = el('output', { id: 'time' })
+  const time = el('output', { id: 'time' }), age = el('small', { id: 'age' })
   const slider = el('input', { type: 'range', id: 'scrub', min: 0, max: span / 6e4, step: 5, ariaLabel: 'Forecast time' })
-  const ticks = el('div', { id: 'hours', ariaHidden: 'true' }), sky = el('div', { id: 'night', ariaHidden: 'true' })
-  const scrubber = el('div', { id: 'scrubber', hidden: true }, play, el('div', { id: 'track' }, time, el('div', { id: 'rail' }, sky, slider), ticks))
-  const key = el('div', { id: 'key', hidden: true },
-    el('div', { id: 'swatches' }, ...STEPS.map(([share, o]) => {
-      const s = el('span', {}, el('i', {}), Math.round(share * 100) + '%')
-      s.firstChild.style.background = `rgba(${LILAC},${o * 2.2})`
-      return s
-    })), el('p', { textContent: 'Share of tonight’s dark hours forecast clear' }))
-  const age = el('small', { id: 'age' }), forecast = `${hourOnly.format(Date.parse(info.run))} forecast`
-  box.replaceChildren(el('div', { id: 'weather-buttons' }, cloudsButton, clearButton, age), scrubber, key)
-  box.hidden = false
+  const sky = el('div', { id: 'night', ariaHidden: 'true' })
+  box.replaceChildren(play, el('div', { id: 'rail' }, sky, slider), el('div', { id: 'when' }, time, age))
 
   let at = Math.max(from, Math.min(now, until)), playing = false, previous = 0, moved = false, seen = null
   const place = t => (t - from) / span * 100
-  for (let t = Math.ceil(from / (3 * HOUR)) * 3 * HOUR; t <= until; t += HOUR) {
-    if (new Date(t).getHours() % 3) continue
-    if (place(t) < 4 || place(t) > 96) continue
-    const s = el('span', { textContent: hourOnly.format(t) }); s.style.left = place(t) + '%'; ticks.append(s)
-  }
   function drawNight() {                         // the rail is darkest when the sky at the middle of the map is
     const { lng, lat } = map.getCenter(), stops = []
     for (let t = from; t <= until; t += HOUR / 4) {
@@ -198,7 +206,8 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
 
   function label() {                             // where the picture on screen comes from
     const real = pictures.clouds ? pictures.real(pictures.time) : 0
-    age.textContent = real === 1 ? `Satellite, ${minutes.format(seen)}` : real ? 'Satellite + forecast' : forecast
+    age.textContent = real === 1 ? 'Satellite' : real ? 'Changing over' : 'Forecast'
+    age.title = real === 1 ? `Scanned at ${minutes.format(seen)}` : `${hourOnly.format(Date.parse(info.run))} forecast`
   }
   let asking = 0
   async function satellite(tries = 4) {          // the newest scan, looked for only while the clouds are on screen
@@ -223,8 +232,9 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     at = t
     pictures.time = (t - from) / HOUR
     slider.value = (t - from) / 6e4
-    const text = clock.format(Math.round(t / 3e5) * 3e5)
-    time.replaceChildren(text, el('small', { textContent: ' ' + zone }))
+    const round = Math.round(t / 3e5) * 3e5, text = clock.format(round)
+    time.textContent = minutes.format(round)
+    time.title = `${text} ${zone}`
     slider.ariaValueText = `${text} ${zone}`
     label()
     map.triggerRepaint()
@@ -253,11 +263,11 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   function toggle(b, name, on) {
     b.ariaPressed = String(on)
     pictures[name] = on ? 1 : 0
-    box.classList.toggle('open', pictures.clouds + pictures.tint > 0)
+    opener.classList.toggle('on', pictures.clouds + pictures.tint > 0)
     label()
     map.triggerRepaint()
   }
-  const setClouds = on => { toggle(cloudsButton, 'clouds', on); scrubber.hidden = !on; if (on) { loadAll().catch(failed); satellite() } else setPlaying(false) }
+  const setClouds = on => { toggle(cloudsButton, 'clouds', on); box.hidden = !on; if (on) { loadAll().catch(failed); satellite() } else setPlaying(false) }
   const setClear = on => { toggle(clearButton, 'tint', on); key.hidden = !on; if (on) pictures.loadClear().catch(failed) }
   cloudsButton.onclick = () => setClouds(cloudsButton.ariaPressed !== 'true')
   clearButton.onclick = () => setClear(clearButton.ariaPressed !== 'true')

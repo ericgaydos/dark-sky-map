@@ -123,7 +123,7 @@ export async function makePictures({ run, name: folder, hours }, save, now = Dat
   }
   const share = new Float32Array(W * H)
   for (let i = 0; i < share.length; i++) share[i] = clear[i] / Math.max(1, dark[i]) * inside[i]
-  // Forecast detail below 50 km or so does not add accuracy, so the overlay is smoothed to about that scale.
-  await save(`${folder}/clear.webp`, await webp(Uint8Array.from(blur(share, W, H, 5), v => Math.round(v * 255)), 85))
+  // The forecast cannot place the edge of the clear sky exactly, so the overlay is blurred by about 40 km each way.
+  await save(`${folder}/clear.webp`, await webp(Uint8Array.from(blur(share, W, H, 14), v => Math.round(v * 255)), 85))
   return { version: 1, run: stamp(run), made: stamp(now), folder, hours: hours.map(stamp), bounds: [WEST, SOUTH, EAST, NORTH], size: [W, H], clear_at_most: CLEAR, sun_below: DARK }
 }

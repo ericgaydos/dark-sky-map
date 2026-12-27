@@ -38,6 +38,7 @@ On 12 December nights the satellite picture beat the forecast only for about tha
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
 are a smooth guess, not extra forecast detail. "Clear tonight" shows the share of the dark hours, sun at least 18 degrees below the horizon,
 with 30% cloud or less. It is lilac because the light pollution colours do not use that hue.
+Its edges are blurred on purpose: the forecast cannot say exactly where the clear sky ends.
 
 ## The navigator
 
