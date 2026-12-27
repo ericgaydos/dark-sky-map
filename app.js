@@ -141,7 +141,7 @@ setupSearch(p => {
   pick(p)
 })
 
-const WEATHER = new URL('weather/', import.meta.url).href      // where tools/make_weather.py puts its files
+const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
 setupWeather(map, $('weather'), { base: WEATHER, below: 'river', notice }).catch(e => console.warn(e))
 new ResizeObserver(() => document.documentElement.style.setProperty('--weather-height', $('weather').offsetHeight + 'px')).observe($('weather'))
 new ResizeObserver(() => document.documentElement.style.setProperty('--panel-height', $('panel').offsetHeight + 'px')).observe($('panel'))

@@ -10,7 +10,7 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 |---|---|
 | `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
 | `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of clear hours. See below. |
-| `weather/` | The current forecast pictures, made by `tools/make_weather.py`. Not in the repository yet. |
+| `weather-service/` | The Netlify service that keeps the forecast pictures current. |
 | `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
 | `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
 | `data/sky.pmtiles` | Brightness straight overhead, made from `skybright.bin` by `tools/make_tiles.py`. |
@@ -24,9 +24,12 @@ Any static server that supports range requests works, such as `npx http-server .
 
 ## Tonight's weather
 
-`tools/make_weather.py weather` fetches the newest hourly cloud forecast for the continental US (NOAA's National Blend of Models)
-and writes about 1.4 MB of pictures for the coming night. Run it hourly to keep them current. Without them, or once the forecast has run out,
+The small service in `weather-service/` runs on Netlify. Every ten minutes it looks for a newer hourly cloud forecast for the
+continental US (NOAA's National Blend of Models). When there is one, it makes about 1.5 MB of pictures for the coming night, stores them in
+Netlify Blobs and serves them under `/weather/`. Making pictures does not need a new deploy. Without them, or once the forecast has run out,
 the page simply shows no weather controls.
+
+`tools/make_weather.py weather` writes the same files on your own computer. To use those, set `WEATHER` in `app.js` to `weather/`.
 
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
 are a smooth guess, not extra forecast detail. "Clear tonight" shows the share of the dark hours, sun at least 18 degrees below the horizon,

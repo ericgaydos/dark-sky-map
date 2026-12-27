@@ -1,0 +1,6 @@
+{
+  "name": "dark-sky-weather",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@netlify/blobs": "^11.1.15", "sharp": "^0.35.6" }
+}
