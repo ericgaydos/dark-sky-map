@@ -2,6 +2,7 @@
 // The data comes from tools/make_weather.py.
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
 const HOUR = 3600e3, SPEED = 1.1                 // forecast hours per second while playing
+const KEEP = .25, GONE = 2                       // hours after a satellite scan until it starts to give way to the forecast, and has done so
 
 // Lilac is the one soft hue the sky colours do not use, so it reads as weather and not as light pollution.
 const LILAC = [196, 178, 206], EDGE = [226, 214, 232], CLOUD = [225, 230, 238]
@@ -14,7 +15,7 @@ uniform mat4 matrix; uniform vec4 box; in vec2 corner; out vec2 at;
 void main() { at = corner; gl_Position = matrix * vec4(mix(box.xy, box.zw, corner), 0., 1.); }`
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D before, after, drift, clear; uniform vec2 size; uniform float t, clouds, tint; in vec2 at; out vec4 colour;
+uniform sampler2D before, after, drift, clear, scan; uniform vec2 size; uniform float t, clouds, tint, since, real; in vec2 at; out vec4 colour;
 // Smooth cubic sampling, so the picture points do not show when zoomed in.
 float soft(sampler2D s, vec2 uv) {
   vec2 p = uv * size - .5, i = floor(p), f = p - i, g = 1. - f;
@@ -34,6 +35,7 @@ void main() {
   if (clouds > 0.) {
     vec2 move = (texture(drift, at).rg * 255. - 128.) / 4. / size;
     float c = mix(soft(before, at - t * move), soft(after, at + (1. - t) * move), t);
+    if (real > 0.) c = mix(c, soft(scan, at - since * move), real);
     float a = .85 * c * clouds;
     sum = vec4(${vec(CLOUD)} * a, a) + sum * (1. - a);
   }
@@ -48,11 +50,12 @@ function layer(info, base) {
   const key = i => info.hours[i].replace(/[-T]/g, '').slice(0, 10)
   let gl, map, program, quad, vao, where
   const textures = new Map()                     // file name to { texture, ready }
-  function picture(file, grey) {
+  let scan = null                                // the satellite picture on screen: { hour, picture }
+  function picture(file, grey, folder = info.folder + '/') {
     let p = textures.get(file)
     if (p) return p
     p = { ready: null }
-    p.ready = fetch(base + info.folder + '/' + file).then(r => { if (!r.ok) throw Error(file + ' ' + r.status); return r.blob() })
+    p.ready = fetch(base + folder + file).then(r => { if (!r.ok) throw Error(file + ' ' + r.status); return r.blob() })
       .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(image => {
         const texture = gl.createTexture()
         gl.bindTexture(gl.TEXTURE_2D, texture)
@@ -82,7 +85,7 @@ function layer(info, base) {
       gl.attachShader(program, shader(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAGMENT))
       gl.linkProgram(program)
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
-      where = Object.fromEntries(['matrix', 'box', 'size', 't', 'clouds', 'tint', 'before', 'after', 'drift', 'clear'].map(n => [n, gl.getUniformLocation(program, n)]))
+      where = Object.fromEntries(['matrix', 'box', 'size', 't', 'clouds', 'tint', 'before', 'after', 'drift', 'clear', 'scan', 'since', 'real'].map(n => [n, gl.getUniformLocation(program, n)]))
       vao = gl.createVertexArray(); quad = gl.createBuffer()
       gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, quad)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
@@ -92,13 +95,24 @@ function layer(info, base) {
     },
     /** Resolves when the pictures for an hour position are ready to draw. */
     load(time) { const i = Math.min(Math.floor(time), last - 1); return Promise.all([hour(i), hour(i + 1), step(i)].map(p => p.ready)) },
+    /** Shows a satellite picture for the hours around its scan. */
+    async loadScan({ time, file }) {
+      const p = picture(file, true, '')
+      await p.ready
+      const old = scan
+      scan = { hour: (Date.parse(time) - Date.parse(info.hours[0])) / HOUR, picture: p, file }
+      if (old && old.file !== file) { gl.deleteTexture(old.picture.texture); textures.delete(old.file) }
+      map.triggerRepaint()
+    },
+    /** How much of the picture at an hour position comes from the satellite, 0 to 1. */
+    real(time) { return scan ? Math.min(1, Math.max(0, (scan.hour + GONE - time) / (GONE - KEEP))) : 0 },
     loadClear() { return picture('clear.webp', true).ready },
     render(_, args) {
       const i = Math.min(Math.floor(this.time), last - 1), a = hour, use = []
       let clouds = this.clouds, tint = this.tint
       if (clouds) {
         const set = [a(i), a(i + 1), step(i)]
-        if (set.every(p => p.texture)) this.shown = { set, t: this.time - i }
+        if (set.every(p => p.texture)) this.shown = { set, t: this.time - i, time: this.time }
         if (!this.shown) clouds = 0              // while loading, the last complete picture stays up
       }
       const clear = tint ? picture('clear.webp', true) : null
@@ -106,14 +120,16 @@ function layer(info, base) {
       if (!clouds && !tint) return
       const any = clear?.texture || this.shown.set[0].texture
       const s = clouds ? this.shown.set.map(p => p.texture) : [any, any, any]
-      use.push(s[0], s[1], s[2], clear?.texture || any)
+      const real = clouds ? this.real(this.shown.time) : 0
+      use.push(s[0], s[1], s[2], clear?.texture || any, real ? scan.picture.texture : any)
       gl.useProgram(program); gl.bindVertexArray(vao)
       use.forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t) })
-      gl.uniform1i(where.before, 0); gl.uniform1i(where.after, 1); gl.uniform1i(where.drift, 2); gl.uniform1i(where.clear, 3)
+      gl.uniform1i(where.before, 0); gl.uniform1i(where.after, 1); gl.uniform1i(where.drift, 2); gl.uniform1i(where.clear, 3); gl.uniform1i(where.scan, 4)
       gl.uniformMatrix4fv(where.matrix, false, args.defaultProjectionData.mainMatrix)
       gl.uniform4f(where.box, x(west), y(north), x(east), y(south))
       gl.uniform2f(where.size, ...info.size)
       gl.uniform1f(where.t, clouds ? this.shown.t : 0); gl.uniform1f(where.clouds, clouds); gl.uniform1f(where.tint, tint)
+      gl.uniform1f(where.real, real); gl.uniform1f(where.since, real ? this.shown.time - scan.hour : 0)
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.bindVertexArray(null)
@@ -132,6 +148,7 @@ function sunHeight(time, lng, lat) {
 
 const clock = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts().find(p => p.type === 'timeZoneName').value
+const minutes = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const hourOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
 
 /** Adds the weather controls to `box` and the weather layer under the map layer `below`. Does nothing without a current forecast. */
@@ -157,11 +174,11 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
       s.firstChild.style.background = `rgba(${LILAC},${o * 2.2})`
       return s
     })), el('p', { textContent: 'Share of tonight’s dark hours forecast clear' }))
-  const age = el('small', { id: 'age', textContent: `${hourOnly.format(Date.parse(info.run))} forecast` })
+  const age = el('small', { id: 'age' }), forecast = `${hourOnly.format(Date.parse(info.run))} forecast`
   box.replaceChildren(el('div', { id: 'weather-buttons' }, cloudsButton, clearButton, age), scrubber, key)
   box.hidden = false
 
-  let at = Math.max(from, Math.min(now, until)), playing = false, previous = 0
+  let at = Math.max(from, Math.min(now, until)), playing = false, previous = 0, moved = false, seen = null
   const place = t => (t - from) / span * 100
   for (let t = Math.ceil(from / (3 * HOUR)) * 3 * HOUR; t <= until; t += HOUR) {
     if (new Date(t).getHours() % 3) continue
@@ -179,6 +196,29 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   drawNight()
   map.on('moveend', drawNight)
 
+  function label() {                             // where the picture on screen comes from
+    const real = pictures.clouds ? pictures.real(pictures.time) : 0
+    age.textContent = real === 1 ? `Satellite, ${minutes.format(seen)}` : real ? 'Satellite + forecast' : forecast
+  }
+  let asking = 0
+  async function satellite(tries = 4) {          // the newest scan, looked for only while the clouds are on screen
+    clearTimeout(asking)
+    if (!pictures.clouds) return
+    let wait = 5 * 60e3
+    if (!document.hidden) try {
+      const s = await fetch(base + 'satellite.json').then(r => r.ok ? r.json() : {})
+      if (s.file && Date.parse(s.time) !== seen) {
+        await pictures.loadScan(s)
+        seen = Date.parse(s.time)
+        if (!moved && !playing) show(Math.max(from, Math.min(Date.now(), until))); else label()
+      }
+      if (s.due && tries > 1) wait = 12e3        // a newer one is being made
+    } catch (e) { console.warn(e) }              // without it the forecast is shown
+    clearTimeout(asking)
+    asking = setTimeout(satellite, wait, wait < 6e4 ? tries - 1 : 4)
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) satellite() })
+
   function show(t) {
     at = t
     pictures.time = (t - from) / HOUR
@@ -186,6 +226,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     const text = clock.format(Math.round(t / 3e5) * 3e5)
     time.replaceChildren(text, el('small', { textContent: ' ' + zone }))
     slider.ariaValueText = `${text} ${zone}`
+    label()
     map.triggerRepaint()
   }
   const failed = () => { setPlaying(false); notice('The cloud pictures did not load. Check your connection and try again.') }
@@ -213,14 +254,15 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     b.ariaPressed = String(on)
     pictures[name] = on ? 1 : 0
     box.classList.toggle('open', pictures.clouds + pictures.tint > 0)
+    label()
     map.triggerRepaint()
   }
-  const setClouds = on => { toggle(cloudsButton, 'clouds', on); scrubber.hidden = !on; if (on) loadAll().catch(failed); else setPlaying(false) }
+  const setClouds = on => { toggle(cloudsButton, 'clouds', on); scrubber.hidden = !on; if (on) { loadAll().catch(failed); satellite() } else setPlaying(false) }
   const setClear = on => { toggle(clearButton, 'tint', on); key.hidden = !on; if (on) pictures.loadClear().catch(failed) }
   cloudsButton.onclick = () => setClouds(cloudsButton.ariaPressed !== 'true')
   clearButton.onclick = () => setClear(clearButton.ariaPressed !== 'true')
-  play.onclick = () => setPlaying(!playing)
-  slider.oninput = () => { if (playing) setPlaying(false); show(from + slider.value * 6e4) }
+  play.onclick = () => { moved = true; setPlaying(!playing) }
+  slider.oninput = () => { moved = true; if (playing) setPlaying(false); show(from + slider.value * 6e4) }
   show(at)
   return { setClouds, setClear, show, info }
 }

@@ -10,8 +10,9 @@ export async function refresh(store, now = Date.now()) {
   const latest = await makePictures(plan, (file, bytes) => store.set(file, new Blob([bytes])), now)
   await store.setJSON('latest.json', latest)     // last, so a page never sees half a run
   const { directories } = await store.list({ directories: true })
-  for (const old of directories.map(d => d.replace('/', ''))) {   // keep the previous runs for pages that are still open
-    if (Date.parse(latest.run) - Date.parse(old.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:00Z')) <= 6 * 3600e3) continue
+  for (const old of directories.map(d => d.replace('/', ''))) {
+    const made = Date.parse(old.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:00Z'))
+    if (!(Date.parse(latest.run) - made > 6 * 3600e3)) continue      // keep the previous runs for pages that are still open
     for (const { key } of (await store.list({ prefix: old + '/' })).blobs) await store.delete(key)
   }
   return latest

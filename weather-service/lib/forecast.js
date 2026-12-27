@@ -4,20 +4,21 @@ import sharp from 'sharp'
 import { readField } from './grib.js'
 import { blur, flow, sample, shrink } from './image.js'
 
-const BUCKET = 'https://noaa-nbm-grib2-pds.s3.amazonaws.com', HOUR = 3600e3
-const WEST = -125.5, EAST = -66, SOUTH = 24, NORTH = 50, STEP = .03           // the picture: degrees, and degrees of longitude per point
+export const HOUR = 3600e3
+const BUCKET = 'https://noaa-nbm-grib2-pds.s3.amazonaws.com'
+export const WEST = -125.5, EAST = -66, SOUTH = 24, NORTH = 50, STEP = .03           // the picture: degrees, and degrees of longitude per point
 const CLEAR = 30, DARK = -18                                                 // an hour is clear up to this percent cloud, dark with the sun this low
 const LEFT = -3272421.46, TOP = 3790842.11, CELL = 2539.7, RADIUS = 6371200  // the forecast grid, metres
-const R = Math.PI / 180
-const merc = lat => Math.asinh(Math.tan(lat * R))
-const W = Math.round((EAST - WEST) / STEP), H = Math.round((merc(NORTH) - merc(SOUTH)) / (STEP * R))
+export const R = Math.PI / 180
+export const merc = lat => Math.asinh(Math.tan(lat * R))
+export const W = Math.round((EAST - WEST) / STEP), H = Math.round((merc(NORTH) - merc(SOUTH)) / (STEP * R))
 
-const name = t => new Date(t).toISOString().replace(/[-T:]/g, '').slice(0, 10)
-const stamp = t => new Date(t).toISOString().slice(0, 16) + 'Z'
+export const name = t => new Date(t).toISOString().replace(/[-T:]/g, '').slice(0, 10)
+export const stamp = t => new Date(t).toISOString().slice(0, 16) + 'Z'
 const fileUrl = (run, hour) => `${BUCKET}/blend.${name(run).slice(0, 8)}/${name(run).slice(8)}/core/blend.t${name(run).slice(8)}z.core.f${String(hour).padStart(3, '0')}.co.grib2`
 
 /** Fetches a file, or part of one. Null when it does not exist. */
-async function get(url, range) {
+export async function get(url, range) {
   for (let attempt = 0; ; attempt++) {
     try {
       const r = await fetch(url, { headers: range ? { Range: `bytes=${range}` } : {}, signal: AbortSignal.timeout(45e3) })
@@ -93,7 +94,7 @@ export function drift(a, b) {
   return { width: w >> 2, height: h >> 2, u: shrink(U, w, h, 4), v: shrink(V, w, h, 4) }
 }
 
-const webp = (grey, quality) => sharp(grey, { raw: { width: W, height: H, channels: 1 } }).toColourspace('srgb').webp({ quality, effort: 4 }).toBuffer()
+export const webp = (grey, quality) => sharp(grey, { raw: { width: W, height: H, channels: 1 } }).toColourspace('srgb').webp({ quality, effort: 4 }).toBuffer()
 
 /** Makes the pictures for a run, hands each to save(file, bytes), and returns what latest.json should say. */
 export async function makePictures({ run, name: folder, hours }, save, now = Date.now()) {

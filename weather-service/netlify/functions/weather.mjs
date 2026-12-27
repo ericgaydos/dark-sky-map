@@ -7,7 +7,7 @@ export default async (_, context) => {
   const file = context.params[0], type = TYPES[file.split('.').pop()]
   const headers = { 'Access-Control-Allow-Origin': '*' }
   const missing = () => new Response('Not found', { status: 404, headers: { ...headers, 'Cache-Control': 'no-store' } })
-  if (!type || !/^(latest\.json|\d{10}\/[a-z]+(-\d{10})?\.(webp|png))$/.test(file)) return missing()
+  if (!type || !/^(latest\.json|\d{10}\/[a-z]+(-\d{10})?\.(webp|png)|satellite\/\d{12}\.webp)$/.test(file)) return missing()
   const latest = file === 'latest.json'
   const data = await getStore('weather').get(file, { type: 'stream', consistency: latest ? 'strong' : 'eventual' })
   if (!data) return missing()
@@ -15,4 +15,4 @@ export default async (_, context) => {
   return new Response(data, { headers: { ...headers, 'Content-Type': type, 'Cache-Control': keep, 'Netlify-CDN-Cache-Control': latest ? keep : keep + ', durable' } })
 }
 
-export const config = { path: '/weather/*', method: 'GET' }
+export const config = { path: '/weather/*', excludedPath: '/weather/satellite.json', method: 'GET' }

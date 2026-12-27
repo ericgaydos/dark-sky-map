@@ -29,6 +29,10 @@ continental US (NOAA's National Blend of Models). When there is one, it makes ab
 Netlify Blobs and serves them under `/weather/`. Making pictures does not need a new deploy. Without them, or once the forecast has run out,
 the page simply shows no weather controls.
 
+While somebody has the clouds open, the service also turns the newest GOES-19 satellite scan, one every five minutes, into a cloud picture.
+The slider starts with that real picture and hands over to the forecast between a quarter of an hour and two hours after the scan.
+On 12 December nights the satellite picture beat the forecast only for about that long. The satellite can mistake a shoreline for thin cloud.
+
 `tools/make_weather.py weather` writes the same files on your own computer. To use those, set `WEATHER` in `app.js` to `weather/`.
 
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
