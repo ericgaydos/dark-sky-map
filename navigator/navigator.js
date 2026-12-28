@@ -96,7 +96,7 @@ async function find(next) {
     say('arrow', '', `${NAMES[Math.round(degrees / 45) % 8]}, ${degrees}°${from.name ? ` from ${from.name}` : ''}`.replace(/^./, c => c.toUpperCase()))
     if ($('main').textContent !== far + ' km') $('main').innerHTML = `${far}<small> km</small>`
     const [lat, lng] = [place.lat.toFixed(4), place.lng.toFixed(4)]
-    $('directions').href = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+    $('directions').href = `https://www.google.com/maps/dir/?api=1&destination=${lat}%2C${lng}`
     $('onmap').href = `../#map=9/${lat}/${lng}&p=${lat},${lng}&view=whole`
   }
   button(from.name ? 'Use my location' : '')

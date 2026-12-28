@@ -43,11 +43,11 @@ p { margin: 0; }
 #explain strong { color: var(--ink); font-weight: 600; }
 #explain { color: var(--soft); }
 #actions { display: flex; gap: 8px; margin-top: 12px; }
-#actions a, #actions button {
-  flex: 1; padding: 9px 8px; text-align: center; font: inherit; color: var(--ink); text-decoration: none; cursor: pointer;
+#actions a {
+  flex: 1; padding: 9px 8px; text-align: center; color: var(--ink); text-decoration: none;
   background: #1f2634; border: 1px solid var(--line); border-radius: 6px;
 }
-#actions a:hover, #actions button:hover { background: #2a3345; }
+#actions a:hover { background: #2a3345; }
 #bar { position: relative; height: 10px; border-radius: 2px; }
 #mark { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px #11151e; }
 #ticks { position: relative; height: 20px; margin-top: 5px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
