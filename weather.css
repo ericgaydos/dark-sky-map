@@ -52,3 +52,5 @@
   #key small { display: none; }
   body:has(#weather.open) :is(#more, #scale) { display: none; }   /* leave room to see the map */
 }
+/* With both overlays off there is only the row of buttons, so the panel shrinks to fit it. */
+#weather.open:has(#scrubber[hidden]):has(#key[hidden]) { left: auto; width: auto; }
