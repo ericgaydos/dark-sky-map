@@ -59,6 +59,30 @@ function explain({ overhead, whole }) {
 
 let picked = null                                // the readings in the panel: { overhead, whole }
 
+// In a browser on a computer, Google Maps often guesses a wrong starting point or finds none, so the link brings the person's own location
+// along. It is asked for at the first press, and kept only while the page is open. Phones know where they are.
+let here = null
+const locateOnce = () => new Promise((resolve, reject) =>
+  navigator.geolocation.getCurrentPosition(p => { here = p.coords; resolve() }, reject, { timeout: 10000, maximumAge: 600000 }))
+function directions(lng, lat) {
+  const point = (lat, lng) => `${lat.toFixed(5)}%2C${lng.toFixed(5)}`
+  const address = () => `https://www.google.com/maps/dir/?api=1&destination=${point(lat, lng)}` + (here ? `&origin=${point(here.latitude, here.longitude)}` : '')
+  const a = el('a', { href: address(), target: '_blank', rel: 'noopener', textContent: 'Directions' })
+  if (matchMedia('(pointer: coarse)').matches || !navigator.geolocation) return a
+  a.onclick = async e => {
+    if (here) { a.href = address(); return }
+    e.preventDefault()
+    if (a.ariaBusy) return
+    a.ariaBusy = 'true'
+    a.textContent = 'Finding your location…'
+    await locateOnce().catch(() => {})           // without it, Google Maps asks for the starting point
+    a.ariaBusy = null
+    a.textContent = 'Directions'
+    if (a.isConnected) location.assign(address())    // in this tab, because Safari blocks a new one after a wait
+  }
+  return a
+}
+
 async function pick({ lng, lat, name, detail, share = true }) {
   const mine = ++turn
   lng = ((lng + 180) % 360 + 360) % 360 - 180
@@ -84,7 +108,7 @@ async function pick({ lng, lat, name, detail, share = true }) {
   $('more').replaceChildren(
     picked ? explain(picked) : el('p', { id: 'explain' }, 'The map has no data this far north or south. It covers 75° N to 65° S.'),
     el('div', { id: 'actions' },
-      el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)}%2C${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' })))
+      directions(lng, lat)))
 }
 
 // The address keeps the picked point and the weather choices next to the map position MapLibre writes, so that a shared link
@@ -108,7 +132,7 @@ addEventListener('hashchange', fromAddress)
 
 map.once('idle', () => { prepare('overhead'); prepare('whole') })      // the first pick reads both
 map.on('click', e => pick(e.lngLat))
-locate.on('geolocate', e => pick({ lat: e.coords.latitude, lng: e.coords.longitude, name: 'Your location', share: false }))
+locate.on('geolocate', e => { here = e.coords; pick({ lat: e.coords.latitude, lng: e.coords.longitude, name: 'Your location', share: false }) })
 locate.on('error', () => notice('Your location is not available. Allow location for this site in your browser, or search for a place.'))
 
 // With a mouse, the mark on the scale follows the pointer.
