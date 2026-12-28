@@ -134,3 +134,6 @@ are not mixed with the new one, and then raise the `?v=` number of `sky.js` as a
   address one after another. GitHub ignores what follows the question mark.
 - The town list is read in a worker (`towns.js`, `match.js`), so opening the search box does not freeze a phone.
 - The cloud controls appear without waiting for the map to finish. The cloud pictures are only fetched when they are turned on.
+- Browsers that read AVIF first get a rough picture of every hour, all in one small file (`day.avif`, with the movements in `drift.avif`), so the
+  slider and the play button work at once. The sharp pictures replace it as they arrive. Other browsers, or a forecast without these files,
+  get the sharp WebP pictures only.

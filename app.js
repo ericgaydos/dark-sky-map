@@ -3,7 +3,7 @@ import { opening, style } from './basemap.js?v=3'
 import { setupSearch } from './search.js?v=3'
 import { along, artificial, describe, gradient, prepare, skyAt, skyProtocol } from './sky.js?v=3'
 import { tonight } from './spot.js?v=1'
-import { setupWeather } from './weather.js?v=3'
+import { setupWeather } from './weather.js?v=4'
 
 const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
 const $ = id => document.getElementById(id)

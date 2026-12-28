@@ -18,8 +18,8 @@ precision highp float;
 uniform sampler2D before[2], after[2], drift[2], clear[2], scan[2]; uniform vec2 size[2]; uniform float has[2], since[2], real[2];
 uniform vec4 box; uniform float t, clouds, tint; in vec2 at; out vec4 colour;
 // Smooth cubic sampling, so the picture points do not show when zoomed in.
-float soft(sampler2D s, vec2 uv, vec2 size) {
-  vec2 p = uv * size - .5, i = floor(p), f = p - i, g = 1. - f;
+float soft(sampler2D s, vec2 uv) {
+  vec2 size = vec2(textureSize(s, 0)), p = uv * size - .5, i = floor(p), f = p - i, g = 1. - f;
   vec2 a = g * g * g / 6., b = 2. / 3. - .5 * f * f * (2. - f), c = 2. / 3. - .5 * g * g * (2. - g), d = f * f * f / 6.;
   vec2 m = a + b, n = c + d, u = (i - .5 + b / m) / size, v = (i + 1.5 + d / n) / size;
   return m.y * (m.x * textureLod(s, u, 0.).r + n.x * textureLod(s, vec2(v.x, u.y), 0.).r)
@@ -27,21 +27,27 @@ float soft(sampler2D s, vec2 uv, vec2 size) {
 }
 ${[0, 1].map(k => `float cloud${k}(vec2 p) {
   vec2 move = (textureLod(drift[${k}], p, 0.).rg * 255. - 128.) / 4. / size[${k}];
-  float c = mix(soft(before[${k}], p - t * move, size[${k}]), soft(after[${k}], p + (1. - t) * move, size[${k}]), t);
-  return real[${k}] > 0. ? mix(c, soft(scan[${k}], p - since[${k}] * move, size[${k}]), real[${k}]) : c;
+  float c = mix(soft(before[${k}], p - t * move), soft(after[${k}], p + (1. - t) * move), t);
+  return real[${k}] > 0. ? mix(c, soft(scan[${k}], p - since[${k}] * move), real[${k}]) : c;
 }`).join('\n')}
 void main() {
   vec2 p = (at - box.xy) / (box.zw - box.xy);    // in the US picture
   float east = 1. - .115 * max(0., p.y - .6);    // the US forecast ends on a slant in the south-east
   vec2 rim = smoothstep(vec2(0.), vec2(.07, .1), p) * smoothstep(vec2(0.), vec2(.07, .1), vec2(east, 1.) - p);
   float us = has[1] * rim.x * rim.y, world = has[0] * (1. - us), a = 0.;
-  if (tint > 0.) a = ${SHADE} * tint * ((us > 0. ? us * soft(clear[1], p, size[1]) : 0.) + (world > 0. ? world * soft(clear[0], at, size[0]) : 0.));
+  if (tint > 0.) a = ${SHADE} * tint * ((us > 0. ? us * soft(clear[1], p) : 0.) + (world > 0. ? world * soft(clear[0], at) : 0.));
   if (clouds > 0.) a = .85 * clouds * ((us > 0. ? us * cloud1(p) : 0.) + (world > 0. ? world * cloud0(at) : 0.));
   colour = vec4(${vec(CLOUD)} * a, a);
 }`
 
-/** A map layer that draws the weather pictures. `info` is about the US and `world` about the world, or null. */
-function layer(info, world, base) {
+const RAW = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }
+/** Whether this browser reads AVIF pictures, tried on one of a single point. */
+const readsAvif = () => fetch('data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAB4AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAmbWRhdBIACgc4AAaQENBpMhEf8mKE7///8WfgAJA1jjx+3A==')
+  .then(r => r.blob()).then(b => createImageBitmap(b, RAW)).then(() => true, () => false)
+
+/** A map layer that draws the weather pictures. `info` is about the US and `world` about the world, or null.
+ *  With `avif` it first draws rough pictures, which come for all hours in one file, and sharp ones as they arrive. */
+function layer(info, world, base, avif) {
   const [west, south, east, north] = info.bounds
   const x = lng => (lng + 180) / 360, y = lat => .5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI)
   const key = i => info.hours[i].replace(/[-T]/g, '').slice(0, 10)
@@ -49,32 +55,58 @@ function layer(info, world, base) {
   let gl, map, program, quad, vao, where, blank, broken = false
   const textures = new Map()                     // file name to { texture, ready }
   const scans = [null, null]                     // the satellite pictures on screen: { hour, picture, file }
+  let shows = new Set()                          // the pictures that the last drawing used or would have used
+  const last = info.hours.length - 1
+  const skip = quick => quick ? (Date.parse(info.hours[0]) - Date.parse(quick.first)) / HOUR : -1       // hours in the rough file that are over
+  const quick = [world?.quick, info.quick].map(q => avif && skip(q) >= 0 && skip(q) + last < q.hours ? q : null)
+  const rough = [null, null], asked = [null, null]       // the rough pictures: { clouds, drifts }, and the wait for them
+
+  const image = file => fetch(base + file).then(r => { if (!r.ok) throw Error(file + ' ' + r.status); return r.blob() }).then(b => createImageBitmap(b, RAW))
+  function upload(image, grey, round) {          // `round` for the world, which joins up with itself at the date line
+    const texture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, grey ? gl.R8 : gl.RGBA, grey ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, round ? gl.REPEAT : gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+      gl.texParameteri(gl.TEXTURE_2D, k, v)
+    image.close()
+    return texture
+  }
   function picture(file, grey) {
     let p = textures.get(file)
     if (p) return p
     p = { ready: null }
-    p.ready = fetch(base + file).then(r => { if (!r.ok) throw Error(file + ' ' + r.status); return r.blob() })
-      .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(image => {
-        const texture = gl.createTexture()
-        gl.bindTexture(gl.TEXTURE_2D, texture)
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-        gl.texImage2D(gl.TEXTURE_2D, 0, grey ? gl.R8 : gl.RGBA, grey ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image)
-        // The world joins up with itself at the date line.
-        const wrap = file.includes('world') ? gl.REPEAT : gl.CLAMP_TO_EDGE
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, wrap], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
-          gl.texParameteri(gl.TEXTURE_2D, k, v)
-        image.close()
-        p.texture = texture
-        map.triggerRepaint()
-      })
+    p.ready = image(file).then(i => { p.texture = upload(i, grey, file.includes('world')); if (shows.has(p)) map.triggerRepaint() })
     p.ready.catch(() => textures.delete(file))   // allow a retry after a network failure
     textures.set(file, p)
     return p
   }
-  const last = info.hours.length - 1
-  const hourSet = (k, i) => [picture(`${folders[k]}cloud-${key(i)}.webp`, true), picture(`${folders[k]}cloud-${key(i + 1)}.webp`, true), picture(`${folders[k]}drift-${key(i)}.png`, false)]
+  /** Loads the rough pictures of a set, cut from two tall ones that have the hours below each other. */
+  function loadRough(k) {
+    const cut = (whole, [w, h], n, grey) => Promise.all(Array.from({ length: n }, (_, i) =>
+      createImageBitmap(whole, 0, (i + skip(quick[k])) * h, w, h, RAW).then(part => ({ texture: upload(part, grey, k === 0) }))))
+    asked[k] ??= Promise.all([image(folders[k] + 'day.avif'), image(folders[k] + 'drift.avif')]).then(async ([day, drift]) => {
+      const [clouds, drifts] = await Promise.all([cut(day, quick[k].size, last + 1, true), cut(drift, quick[k].drift, last, false)])
+      day.close(); drift.close()
+      rough[k] = { clouds, drifts }
+      map.triggerRepaint()
+    }).catch(e => { asked[k] = null; throw e })
+    return asked[k]
+  }
+  const cloud = (k, i) => picture(`${folders[k]}cloud-${key(i)}.${quick[k] ? 'avif' : 'webp'}`, true)
+  /** The sharp pictures for the hour after position `i`. The rough movements are as good as the single ones. */
+  const hourSet = (k, i) => [cloud(k, i), cloud(k, i + 1), ...quick[k] ? [] : [picture(`${folders[k]}drift-${key(i)}.png`, false)]]
+  /** The pictures to draw for that hour: [before, after, drift], sharp if they are here and otherwise rough, or null. */
+  function best(k, i) {
+    if (quick[k] && !rough[k]) return null
+    const sharp = hourSet(k, i), here = sharp.every(p => p.texture)
+    for (const p of sharp) shows.add(p)
+    if (!quick[k]) return here ? sharp : null
+    return [...here ? sharp : [rough[k].clouds[i], rough[k].clouds[i + 1]], rough[k].drifts[i]]
+  }
+  const hour = time => Math.min(Math.floor(time), last - 1)
   /** Which of the two sets the view needs: [world, US]. */
   function needed() {
     const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth()
@@ -103,10 +135,12 @@ function layer(info, world, base) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     },
     needed,
-    /** Whether the pictures for an hour position are here. */
-    ready(time) { const i = Math.min(Math.floor(time), last - 1); return needed().every((on, k) => !on || hourSet(k, i).every(p => p.texture)) },
-    /** Resolves when the pictures that the view needs for an hour position are ready to draw. */
-    load(time) { const i = Math.min(Math.floor(time), last - 1); return Promise.all(needed().flatMap((on, k) => on ? hourSet(k, i).map(p => p.ready) : [])) },
+    /** Whether there is something to draw at an hour position. */
+    ready(time) { return needed().every((on, k) => !on || best(k, hour(time))) },
+    /** Resolves when there is: with the rough pictures of all hours, or without those, with the sharp ones of this hour. */
+    prepare(time) { return Promise.all(needed().flatMap((on, k) => !on ? [] : quick[k] ? loadRough(k) : hourSet(k, hour(time)).map(p => p.ready))) },
+    /** Resolves when the sharp pictures that the view needs for an hour position are ready to draw. */
+    async load(time) { await this.prepare(time); await Promise.all(needed().flatMap((on, k) => on ? hourSet(k, hour(time)).map(p => p.ready) : [])) },
     /** Shows a satellite picture for the hours around its scan. `k` is 0 for the world and 1 for the US. */
     async loadScan(k, { time, file }) {
       const p = picture(file, true)
@@ -120,16 +154,18 @@ function layer(info, world, base) {
     real(k, time) { const s = scans[k]; return s ? Math.min(1, Math.max(0, (s.hour + GONE[k] - time) / (GONE[k] - KEEP[k]))) : 0 },
     loadClear() { return Promise.all(needed().map((on, k) => on && picture(nights[k], true).ready)) },
     render(_, args) {
-      const need = needed(), i = Math.min(Math.floor(this.time), last - 1), kinds = [0, 1], none = [null, null, null]
+      shows = new Set()
+      const need = needed(), i = hour(this.time), kinds = [0, 1], none = [null, null, null]
       let sets = [none, none], clears = [null, null], time = this.time, has = [0, 0]
       if (this.clouds) {
-        const now = kinds.map(k => need[k] ? hourSet(k, i) : none)
-        if (kinds.every(k => !need[k] || now[k].every(p => p.texture))) this.shown = { sets: now, time }
+        const now = kinds.map(k => need[k] ? best(k, i) : none)
+        if (now.every(Boolean)) this.shown = { sets: now, time }
         if (!this.shown) return                  // while loading, the last complete picture stays up
         ;({ sets, time } = this.shown)
         has = sets.map(s => s[0] ? 1 : 0)
       } else if (this.tint) {
         clears = kinds.map(k => need[k] ? picture(nights[k], true) : null)
+        clears.forEach(c => c && shows.add(c))
         has = clears.map(c => c?.texture ? 1 : 0)
       }
       if (!has[0] && !has[1] || broken) return
@@ -145,7 +181,7 @@ function layer(info, world, base) {
       gl.uniform4f(where.box, x(west), y(north), x(east), y(south))
       gl.uniform2fv(where.size, sizes.flat())
       gl.uniform1fv(where.has, has)
-      gl.uniform1f(where.t, this.clouds ? time - Math.min(Math.floor(time), last - 1) : 0); gl.uniform1f(where.clouds, this.clouds); gl.uniform1f(where.tint, this.clouds ? 0 : this.tint)
+      gl.uniform1f(where.t, this.clouds ? time - hour(time) : 0); gl.uniform1f(where.clouds, this.clouds); gl.uniform1f(where.tint, this.clouds ? 0 : this.tint)
       gl.uniform1fv(where.real, real); gl.uniform1fv(where.since, kinds.map(k => real[k] ? time - scans[k].hour : 0))
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE)
       // Only the part in view is drawn, once for each copy of the world that is on screen.
@@ -181,12 +217,12 @@ const hourOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
 export async function setupWeather(map, box, { base, below, now = Date.now(), notice = () => {}, read = () => undefined, save = () => {} }) {
   const styled = map.getLayer(below) ? null : new Promise(done => map.once('style.load', done))
   const about = file => fetch(base + file, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)
-  let [info, world] = await Promise.all([about('latest.json'), about('world.json')])
+  let [info, world, avif] = await Promise.all([about('latest.json'), about('world.json'), readsAvif()])
   if (!info) return
   const from = Date.parse(info.hours[0]), until = Date.parse(info.hours.at(-1)), span = until - from
   if (now > until - HOUR) return                 // the forecast has run out: show no weather rather than old weather
   if (world && !(Date.parse(world.until) >= until)) world = null
-  const pictures = layer(info, world, base)
+  const pictures = layer(info, world, base, avif)
   await styled                                   // not the map's 'load', which waits for every tile on screen
   map.addLayer(pictures, map.getLayer(below) ? below : undefined)
 
@@ -222,6 +258,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     if (focus) (on ? closer : opener).focus({ preventScroll: true })
   }
   opener.onclick = () => expand(true)
+  opener.onpointerenter = () => { pictures.prepare(pictures.time).catch(() => {}) }      // a head start on the click
   closer.onclick = () => expand(false)
   box.addEventListener('keydown', e => { if (e.key === 'Escape' && !options.hidden) expand(false) })
 
@@ -297,14 +334,14 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   }
   const failed = () => { setPlaying(false); notice('The cloud pictures did not load. Check your connection and try again.') }
   let ahead = false
-  async function loadAll() {                     // the hour on screen first, then those after it, three at a time
+  async function loadAll() {                     // the hour on screen first, then those after it, six at a time
     await pictures.load(pictures.time)
     if (ahead) return
     ahead = true
     const n = info.hours.length - 1, first = Math.floor(pictures.time)
     let next = 0
     const some = async () => { while (ahead && next < n) await pictures.load((first + next++) % n) }
-    try { await Promise.all([some(), some(), some()]) } catch (e) { ahead = false; throw e }
+    try { await Promise.all(Array.from({ length: 6 }, some)) } catch (e) { ahead = false; throw e }
   }
   let run = 0
   function frame(stamp, mine) {
@@ -323,7 +360,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     const mine = ++run
     if (!on) return
     loadAll().catch(failed)
-    pictures.load(pictures.time).then(() => { previous = performance.now(); requestAnimationFrame(t => frame(t, mine)) }, failed)
+    pictures.prepare(pictures.time).then(() => { previous = performance.now(); requestAnimationFrame(t => frame(t, mine)) }, failed)
   }
   function remember() {                          // the time is kept only once someone has chosen one, and not while it is running
     save('sky', pictures.clouds ? 'clouds' : pictures.tint ? 'tonight' : '')
