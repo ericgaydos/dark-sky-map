@@ -128,8 +128,10 @@ are not mixed with the new one, and then raise the `?v=` number of `sky.js` as a
 
 ## How it loads quickly
 
-- `index.html` asks for every script, the font and the first brightness tiles at once, before the map program has arrived. If MapLibre is updated,
+- `index.html` asks for every script and the first brightness tiles at once, before the map program has arrived. If MapLibre is updated,
   change the version in the address of its worker there too.
+- Files from OpenFreeMap are not asked for ahead of time. Its Cloudflare guard refused most such requests in a test, and the map then had no
+  names or roads.
 - Each brightness tile is fetched under its own address (`allsky.pmtiles?`, the data number and the position), because browsers that cache fetch the parts of one
   address one after another. GitHub ignores what follows the question mark.
 - The town list is read in a worker (`towns.js`, `match.js`), so opening the search box does not freeze a phone.
