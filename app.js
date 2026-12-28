@@ -80,16 +80,11 @@ async function pick({ lng, lat, name, detail, share = true }) {
   $('value').hidden = !picked
   if (picked) $('value').replaceChildren(el('b', { textContent: whole.toFixed(2) }), el('span', { textContent: 'Whole sky' }),
     el('small', { textContent: `${overhead.toFixed(2)} straight overhead` }))
-  const copy = el('button', { type: 'button', textContent: 'Copy link' })
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Copied' } catch { copy.textContent = 'Copy failed' }
-    setTimeout(() => { copy.textContent = 'Copy link' }, 1500)
-  }
   $('reading').replaceChildren(name ? el('p', { id: 'where' }, name, el('small', { textContent: [detail, spot].filter(Boolean).join(' · ') })) : el('p', { id: 'where' }, spot), clear)
   $('more').replaceChildren(
     picked ? explain(picked) : el('p', { id: 'explain' }, 'The map has no data this far north or south. It covers 75° N to 65° S.'),
     el('div', { id: 'actions' },
-      el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' }), copy))
+      el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)}%2C${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' })))
 }
 
 // The address keeps the picked point and the weather choices next to the map position MapLibre writes, so that a shared link
