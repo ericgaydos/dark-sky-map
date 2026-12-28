@@ -108,3 +108,8 @@ OpenStreetMap contributors (ODbL). Towns: GeoNames (CC BY 4.0). Elevation in the
 The part of the address after `#` holds what is on screen, so a copied link opens the same view: `map` (zoom, latitude, longitude), `p` and
 `name` (the picked spot), `view=whole`, `sky=clouds` or `sky=tonight`, `time` (UTC, once someone has moved the slider) and `menu=open`. A
 time that the current forecast does not cover opens at the present.
+
+## Publishing a change
+
+Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js` or `weather.js`, raise the `?v=` number in
+`index.html` and, for `weather.js`, in `app.js`, so that a reload gets the new files at once.

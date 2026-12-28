@@ -317,6 +317,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     b.ariaPressed = String(on)
     pictures[name] = on ? 1 : 0
     opener.classList.toggle('on', pictures.clouds + pictures.tint > 0)
+    box.classList.toggle('bare', !pictures.clouds && !pictures.tint)
     named()
     label()
     remember()

@@ -2,7 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl.mjs'
 import { style } from './basemap.js'
 import { setupSearch } from './search.js'
 import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js'
-import { setupWeather } from './weather.js'
+import { setupWeather } from './weather.js?v=2'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
