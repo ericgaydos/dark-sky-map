@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@netlify/blobs": "^11.1.15",
+    "@photostructure/tz-lookup": "^11.8.0",
     "jsfive": "^0.4.2",
     "sharp": "^0.35.6"
   }

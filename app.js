@@ -2,8 +2,10 @@ import * as maplibregl from './vendor/maplibre-gl.mjs'
 import { style } from './basemap.js'
 import { setupSearch } from './search.js'
 import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js'
+import { tonight } from './spot.js?v=1'
 import { setupWeather } from './weather.js?v=2'
 
+const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
 function notice(text) { $('notice').textContent = text; $('notice').hidden = !text }
@@ -76,6 +78,7 @@ async function pick({ lng, lat, name, detail, share = true }) {
   const spot = `${lat.toFixed(4)}, ${lng.toFixed(4)}`
   setAddress('p', `${lat.toFixed(4)},${lng.toFixed(4)}`)
   setAddress('name', share && name ? name.replace(/[\s&#%+=]+/g, ' ').trim().replaceAll(' ', '+') : '')   // MapLibre rewrites escaped characters
+  const clear = tonight(WEATHER, lng, lat)
   let overhead, whole
   try { [overhead, whole] = await Promise.all([skyAt('overhead', lng, lat), skyAt('whole', lng, lat)]) } catch {
     if (mine === turn) $('reading').replaceChildren(el('p', { id: 'where' }, 'The sky brightness here did not load. Check your connection and pick the spot again.'))
@@ -96,7 +99,7 @@ async function pick({ lng, lat, name, detail, share = true }) {
     try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Copied' } catch { copy.textContent = 'Copy failed' }
     setTimeout(() => { copy.textContent = 'Copy link' }, 1500)
   }
-  $('reading').replaceChildren(name ? el('p', { id: 'where' }, name, el('small', { textContent: [detail, spot].filter(Boolean).join(' · ') })) : el('p', { id: 'where' }, spot))
+  $('reading').replaceChildren(name ? el('p', { id: 'where' }, name, el('small', { textContent: [detail, spot].filter(Boolean).join(' · ') })) : el('p', { id: 'where' }, spot), clear)
   $('more').replaceChildren(
     picked ? explain(picked) : el('p', { id: 'explain' }, 'The map has no data this far north or south. It covers 75° N to 65° S.'),
     el('div', { id: 'actions' },
@@ -146,7 +149,6 @@ setupSearch(p => {
   pick(p)
 })
 
-const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
 setupWeather(map, $('weather'), { base: WEATHER, below: 'river', notice, read: fromHash, save: setAddress })
   .then(weather => { if (weather) addEventListener('hashchange', weather.restore) }).catch(e => console.warn(e))
 new ResizeObserver(() => document.documentElement.style.setProperty('--weather-height', $('weather').offsetHeight + 'px')).observe($('weather'))

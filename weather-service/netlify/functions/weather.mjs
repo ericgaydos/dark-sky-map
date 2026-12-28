@@ -15,4 +15,4 @@ export default async (_, context) => {
   return new Response(data, { headers: { ...headers, 'Content-Type': type, 'Cache-Control': keep, 'Netlify-CDN-Cache-Control': latest ? keep : keep + ', durable' } })
 }
 
-export const config = { path: '/weather/*', excludedPath: '/weather/satellite.json', method: 'GET' }
+export const config = { path: '/weather/*', excludedPath: ['/weather/satellite.json', '/weather/spot.json'], method: 'GET' }

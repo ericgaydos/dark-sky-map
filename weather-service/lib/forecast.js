@@ -6,10 +6,10 @@ import { blur, flow, sample, shrink } from './image.js'
 export const HOUR = 3600e3
 const BUCKET = 'https://noaa-nbm-grib2-pds.s3.amazonaws.com'
 export const WEST = -125.5, EAST = -66, SOUTH = 24, NORTH = 50, STEP = .03           // the picture: degrees, and degrees of longitude per point
-const DARK = -18                                                             // it is night with the sun at or below this height
+export const DARK = -18                                                             // it is night with the sun at or below this height
 // Chance that at least 90% of the dark hours stay clear, from the average and the highest cloud forecast within about 40 km.
 // Fitted to 28 nights through 2026 against the satellite's cloud mask. See "Cloudy tonight" in the README.
-const chance = (mean, most) => 1 / (1 + Math.exp(1.674 * Math.log1p(mean) + 1.094 * Math.log1p(most) - 8.061))
+export const chance = (mean, most) => 1 / (1 + Math.exp(1.674 * Math.log1p(mean) + 1.094 * Math.log1p(most) - 8.061))
 export const AHEAD = 24                                                      // hours to show
 // Places likely to stay clear are left unmarked. The edge lies at a 30% risk of cloud and fades over this range, because a forecast
 // cannot say exactly where the clear sky ends.

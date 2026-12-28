@@ -33,6 +33,9 @@ p { margin: 0; }
 #reading { padding-bottom: 10px; }
 #where { overflow-wrap: anywhere; }
 #where small { display: block; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+#tonight { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+#tonight b { margin-right: 8px; font-weight: 400; color: var(--soft); }
+#tonight small { display: block; color: var(--soft); font-size: 13px; }
 #views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #views label { position: relative; display: block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 #views label:hover { background: #1a2130; }

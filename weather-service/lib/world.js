@@ -13,7 +13,7 @@ export const VERSION = 1                                                     // 
 export const latitude = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / SIDE))) / R
 // Chance that at least 90% of the night stays clear, from the average and the highest cloud forecast. Fitted on land against weather
 // satellites over the Americas, eastern Asia and Australia. See "Cloudy tonight" in the README.
-const chance = (mean, most) => 1 / (1 + Math.exp(1.833 * Math.log1p(mean) - .534 * Math.log1p(most) - 2.551))
+export const chance = (mean, most) => 1 / (1 + Math.exp(1.833 * Math.log1p(mean) - .534 * Math.log1p(most) - 2.551))
 
 const day = run => name(run).slice(0, 8), clock = run => name(run).slice(8)
 const gfsUrl = (run, hour) => `${GFS}/gfs.${day(run)}/${clock(run)}/atmos/gfs.t${clock(run)}z.pgrb2.0p25.f${String(hour).padStart(3, '0')}`

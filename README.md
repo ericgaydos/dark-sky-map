@@ -10,6 +10,7 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 |---|---|
 | `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
 | `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of places that may cloud over tonight. See below. |
+| `spot.js` | The line about tonight's clear hours for a picked spot. See below. |
 | `weather-service/` | The Netlify service that keeps the forecast pictures current. |
 | `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
 | `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
@@ -109,7 +110,15 @@ The part of the address after `#` holds what is on screen, so a copied link open
 `name` (the picked spot), `view=whole`, `sky=clouds` or `sky=tonight`, `time` (UTC, once someone has moved the slider) and `menu=open`. A
 time that the current forecast does not cover opens at the present.
 
+## Tonight's clear hours for a spot
+
+When a spot is picked, the panel asks the service for `spot.json`, which reads the hourly cloud forecast there for the night going on or, by day
+and in the last hour of a night, for the next one. Times are the spot's own, to the nearest half hour. It says "all night" by the same rule
+that leaves a place unmarked in "Cloudy
+tonight". Otherwise it gives the spells of an hour or more with at most 25% cloud forecast within about 40 km. On 12 nights through 2026 (land
+only) the satellites found such hours clear 86% of the time in the US and 81% elsewhere. The spot is sent rounded to about 5 km.
+
 ## Publishing a change
 
-Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js` or `weather.js`, raise the `?v=` number in
-`index.html` and, for `weather.js`, in `app.js`, so that a reload gets the new files at once.
+Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js`, `weather.js` or `spot.js`, raise the `?v=`
+number in `index.html` and, for the last two, in `app.js`, so that a reload gets the new files at once.
