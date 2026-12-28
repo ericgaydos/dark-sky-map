@@ -1,6 +1,6 @@
 // The cloud forecast for the whole world: the average of the American (GFS) and the European (ECMWF) global models, which was closer
 // to the satellites than either alone. Much coarser than the US forecast, which the page draws on top of it.
-import { AHEAD, HOUR, R, allThere, drift, driftPicture, get, name, shadeTonight, stamp, webp } from './forecast.js'
+import { AHEAD, HOUR, Quick, R, allThere, avif, drift, driftPicture, get, name, shadeTonight, stamp, webp } from './forecast.js'
 import { readField } from './grib.js'
 import { blur, sample } from './image.js'
 
@@ -9,7 +9,7 @@ export const SIDE = 1440                                                     // 
 const COLS = 1440, ROWS = 721                                                // both models' grids, a quarter degree
 const SPARE = 8                                                              // extra hours, so that the pictures last until the next run
 const WRAP = 64                                                              // points repeated past the date line while following the clouds
-export const VERSION = 1                                                     // of the files; a new one makes the service remake them
+export const VERSION = 2                                                     // of the files; a new one makes the service remake them
 export const latitude = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / SIDE))) / R
 // Chance that at least 90% of the night stays clear, from the average and the highest cloud forecast. Fitted on land against weather
 // satellites over the Americas, eastern Asia and Australia. See "Cloudy tonight" in the README.
@@ -96,7 +96,8 @@ function worldDrift(a, b) {
 
 const grey = map => Uint8Array.from(map, v => Math.round(Math.min(100, Math.max(0, v)) * 2.55))
 
-/** Makes the cloud pictures of a plan from newestWorld, and hands each to save(file, bytes). */
+/** Makes the cloud pictures of a plan from newestWorld, and hands each to save(file, bytes). Returns the last hour and what world.json should
+ *  say about the quick pictures. */
 export async function makeWorld({ gfs, ecmwf, folder, first }, save) {
   const hours = Array.from({ length: AHEAD + SPARE + 1 }, (_, k) => first + k * HOUR), european = new Map()
   // The European forecast has a step of three hours. In between, its clouds are moved along from one step to the next.
@@ -115,16 +116,24 @@ export async function makeWorld({ gfs, ecmwf, folder, first }, save) {
     }
     return out
   }
+  const quick = new Quick(first, SIDE, SIDE)
   let previous = null
   for (const t of hours) {
     const map = toMap(await gfsField(gfs, (t - gfs) / HOUR, 'TCDC:entire atmosphere'))
     if (ecmwf !== null) { const other = await between(t); for (let i = 0; i < map.length; i++) map[i] = (map[i] + other[i]) / 2 }
     const picture = grey(map)
-    await save(`${folder}/cloud-${name(t)}.webp`, await webp(grey(blur(map, SIDE, SIDE, .8)), 50, SIDE, SIDE))
-    if (previous) await save(`${folder}/drift-${name(t - HOUR)}.png`, await driftPicture(worldDrift(previous, picture)))
+    const soft = grey(blur(map, SIDE, SIDE, .8)), file = `${folder}/cloud-${name(t)}`
+    await save(file + '.webp', await webp(soft, 50, SIDE, SIDE))
+    await save(file + '.avif', await avif(soft, 38, SIDE, SIDE))
+    quick.add(soft)
+    if (previous) {
+      const moved = worldDrift(previous, picture)
+      await save(`${folder}/drift-${name(t - HOUR)}.png`, await driftPicture(moved))
+      quick.addDrift(moved)
+    }
     previous = picture
   }
-  return hours
+  return { until: hours.at(-1), quick: await quick.save(folder, save) }
 }
 
 /** Makes the picture of tonight from the cloud pictures, which read(file) gives as arrays of grey. */
@@ -140,4 +149,4 @@ export async function worldTonight({ first, last, folder }, read) {
 }
 
 /** What world.json should say. The pictures reach to `until`. */
-export const describe = (plan, until, tonight, now) => ({ version: VERSION, run: stamp(plan.gfs), made: stamp(now), folder: plan.folder, first: stamp(plan.first), until: stamp(until), size: [SIDE, SIDE], tonight })
+export const describe = (plan, until, tonight, quick, now) => ({ quick, version: VERSION, run: stamp(plan.gfs), made: stamp(now), folder: plan.folder, first: stamp(plan.first), until: stamp(until), size: [SIDE, SIDE], tonight })

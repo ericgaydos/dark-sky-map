@@ -36,13 +36,13 @@ export async function refreshWorld(store, now = Date.now()) {
   const [plan, before] = await Promise.all([world.newestWorld(now), currentWorld(store)])
   if (worldUpToDate(before, plan)) return null
   const save = (file, bytes) => store.set(file, new Blob([bytes]))
-  let until = before?.folder === plan.folder && before.version === world.VERSION ? Date.parse(before.until) : 0
+  let quick = before?.quick, until = before?.folder === plan.folder && before.version === world.VERSION ? Date.parse(before.until) : 0
   const fresh = until < plan.last
-  if (fresh) until = (await world.makeWorld(plan, save)).at(-1)
+  if (fresh) ({ until, quick } = await world.makeWorld(plan, save))
   const read = async file => sharp(Buffer.from(await store.get(file, { type: 'arrayBuffer', consistency: 'strong' }))).extractChannel(0).raw().toBuffer()
   const tonight = `${plan.folder}/tonight-${us.name(plan.first)}.webp`
   await save(tonight, await world.worldTonight(plan, read))
-  const latest = world.describe(plan, until, tonight, now)
+  const latest = world.describe(plan, until, tonight, quick, now)
   await store.setJSON('world.json', latest)
   if (fresh) await tidy(store, name => /^world\d+$/.test(name) && plan.gfs - runOf(name.slice(5, 15)) > 6 * HOUR)
   return { ...latest, fresh }

@@ -14,7 +14,7 @@ export const AHEAD = 24                                                      // 
 // Places likely to stay clear are left unmarked. The edge lies at a 30% risk of cloud and fades over this range, because a forecast
 // cannot say exactly where the clear sky ends.
 const RISK_FROM = .2, RISK_TO = .4
-export const VERSION = 4                                                     // of the files; a new one makes the service remake them
+export const VERSION = 5                                                     // of the files; a new one makes the service remake them
 const LEFT = -3272421.46, TOP = 3790842.11, CELL = 2539.7, RADIUS = 6371200  // the forecast grid, metres
 export const R = Math.PI / 180
 export const merc = lat => Math.asinh(Math.tan(lat * R))
@@ -110,10 +110,28 @@ export function drift(a, b, W, H) {
 export const webp = (grey, quality, width = W, height = H) => sharp(grey, { raw: { width, height, channels: 1 } }).toColourspace('srgb').webp({ quality, effort: 4 }).toBuffer()
 
 /** The movement as a picture: red is to the right and green is down, in quarters of a point around 128. */
-export function driftPicture({ width, height, u, v }) {
-  const rgb = new Uint8Array(u.length * 3), step = m => Math.min(255, Math.max(0, Math.round(m * 4 + 128)))
+export const driftPicture = ({ width, height, u, v }) => sharp(driftPoints({ u, v }), { raw: { width, height, channels: 3 } }).png().toBuffer()
+function driftPoints({ u, v }, blue = 0) {
+  const rgb = new Uint8Array(u.length * 3).fill(blue), step = m => Math.min(255, Math.max(0, Math.round(m * 4 + 128)))
   for (let i = 0; i < u.length; i++) { rgb[3 * i] = step(u[i]); rgb[3 * i + 1] = step(v[i]) }
-  return sharp(rgb, { raw: { width, height, channels: 3 } }).png().toBuffer()
+  return rgb
+}
+
+/** The same picture in about half the bytes, for browsers that know AVIF. */
+export const avif = (grey, quality, width = W, height = H) => sharp(grey, { raw: { width, height, channels: 1 } }).toColourspace('srgb').avif({ quality, effort: 0, chromaSubsampling: '4:2:0' }).toBuffer()
+
+/** Two pictures that let a page show every hour at once while the sharp ones are on their way: `day` holds all hours at a sixth of the
+ *  size, one below the other, and `drift` all movements. Pictures are added in order of time. */
+export class Quick {
+  constructor(first, width, height) { this.first = first; this.from = [width, height]; this.size = [width, height].map(n => Math.floor(n / 6)); this.hours = []; this.moves = [] }
+  add(grey) { this.hours.push(Uint8Array.from(shrink(grey, ...this.from, 6), Math.round)) }
+  addDrift({ width, height, u, v }) { this.grid = [width, height]; this.moves.push(driftPoints({ u, v }, 128)) }
+  async save(folder, save) {
+    const strip = (parts, [width, height], channels) => sharp(Buffer.concat(parts), { raw: { width, height: height * parts.length, channels } })
+    await save(`${folder}/day.avif`, await strip(this.hours, this.size, 1).toColourspace('srgb').avif({ quality: 28, effort: 1, chromaSubsampling: '4:2:0' }).toBuffer())
+    await save(`${folder}/drift.avif`, await strip(this.moves, this.grid, 3).avif({ quality: 60, effort: 1, chromaSubsampling: '4:4:4' }).toBuffer())
+    return { first: stamp(this.first), hours: this.hours.length, size: this.size, drift: this.grid }
+  }
 }
 
 /** How strongly to shade each point for tonight, 0 to 255 and 0 where the night is likely to stay clear.
@@ -182,10 +200,19 @@ export async function makePictures({ run, name: folder, hours }, save, now = Dat
       fields[j] = null
     })
   }
-  await Promise.all(greys.map(async (g, k) => save(`${folder}/cloud-${name(hours[k])}.webp`, await webp(g, 72))))
-  for (let k = 0; k + 1 < greys.length; k++)
-    await save(`${folder}/drift-${name(hours[k])}.png`, await driftPicture(drift(greys[k], greys[k + 1], W, H)))
+  for (const [k, g] of greys.entries()) {         // one at a time, because AVIF takes much memory
+    const file = `${folder}/cloud-${name(hours[k])}`
+    await save(file + '.webp', await webp(g, 72))
+    await save(file + '.avif', await avif(g, 36))
+  }
+  const quick = new Quick(hours[0], W, H)
+  for (const g of greys) quick.add(g)
+  for (let k = 0; k + 1 < greys.length; k++) {
+    const moved = drift(greys[k], greys[k + 1], W, H)
+    await save(`${folder}/drift-${name(hours[k])}.png`, await driftPicture(moved))
+    quick.addDrift(moved)
+  }
   const place = (x, y) => [WEST + (x * 4 + 2) * STEP, lats[Math.min(H - 1, y * 4 + 2)]]
   await save(`${folder}/tonight.webp`, await webp(shadeTonight({ hours, near, cover: greys, w, h, size: 4, W, H, place, chance }), 80))
-  return { version: VERSION, run: stamp(run), made: stamp(now), folder, hours: hours.map(stamp), bounds: [WEST, SOUTH, EAST, NORTH], size: [W, H] }
+  return { quick: await quick.save(folder, save), version: VERSION, run: stamp(run), made: stamp(now), folder, hours: hours.map(stamp), bounds: [WEST, SOUTH, EAST, NORTH], size: [W, H] }
 }

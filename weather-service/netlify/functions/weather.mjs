@@ -1,13 +1,13 @@
 // Serves the forecast files. The map page is on another address, so other sites are allowed to read them.
 import { getStore } from '@netlify/blobs'
 
-const TYPES = { json: 'application/json', webp: 'image/webp', png: 'image/png' }
+const TYPES = { json: 'application/json', webp: 'image/webp', avif: 'image/avif', png: 'image/png' }
 
 export default async (_, context) => {
   const file = context.params[0], type = TYPES[file.split('.').pop()]
   const headers = { 'Access-Control-Allow-Origin': '*' }
   const missing = () => new Response('Not found', { status: 404, headers: { ...headers, 'Cache-Control': 'no-store' } })
-  if (!type || !/^((latest|world)\.json|(\d{10}|world\d{14}|world\d{10})\/[a-z]+(-\d{10})?\.(webp|png)|satellite\/(world)?\d{12}\.webp)$/.test(file)) return missing()
+  if (!type || !/^((latest|world)\.json|(\d{10}|world\d{14}|world\d{10})\/[a-z]+(-\d{10})?\.(webp|png|avif)|satellite\/(world)?\d{12}\.webp)$/.test(file)) return missing()
   const latest = type === TYPES.json
   const data = await getStore('weather').get(file, { type: 'stream', consistency: latest ? 'strong' : 'eventual' })
   if (!data) return missing()
