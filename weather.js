@@ -4,11 +4,8 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 const HOUR = 3600e3, SPEED = 1.1                 // forecast hours per second while playing
 const KEEP = .25, GONE = 2                       // hours after a satellite scan until it starts to give way to the forecast, and has done so
 
-// Lilac is the one soft hue the sky colours do not use, so it reads as weather and not as light pollution.
-const LILAC = [196, 178, 206], CLOUD = [225, 230, 238]
-// One even colour covers the places likely to stay clear all night. Its edge lies at a 70% chance and fades out over
-// this range, because a forecast cannot say exactly where the clear sky ends.
-const CHANCE_FROM = .6, CHANCE_TO = .8, TINT = .3
+const CLOUD = [225, 230, 238]
+const SHADE = .8                                 // the most opacity of "Cloud cover tonight", which leaves likely clear places unmarked
 
 const vec = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`
 const VERTEX = `#version 300 es
@@ -28,8 +25,8 @@ float soft(sampler2D s, vec2 uv) {
 void main() {
   vec4 sum = vec4(0.);
   if (tint > 0.) {
-    float a = ${TINT} * smoothstep(${CHANCE_FROM}, ${CHANCE_TO}, soft(clear, at)) * tint;
-    sum = vec4(${vec(LILAC)} * a, a);
+    float a = ${SHADE} * soft(clear, at) * tint;
+    sum = vec4(${vec(CLOUD)} * a, a);
   }
   if (clouds > 0.) {
     vec2 move = (texture(drift, at).rg * 255. - 128.) / 4. / size;
@@ -105,7 +102,7 @@ function layer(info, base) {
     },
     /** How much of the picture at an hour position comes from the satellite, 0 to 1. */
     real(time) { return scan ? Math.min(1, Math.max(0, (scan.hour + GONE - time) / (GONE - KEEP))) : 0 },
-    loadClear() { return picture('likely.webp', true).ready },
+    loadClear() { return picture('tonight.webp', true).ready },
     render(_, args) {
       const i = Math.min(Math.floor(this.time), last - 1), a = hour, use = []
       let clouds = this.clouds, tint = this.tint
@@ -114,7 +111,7 @@ function layer(info, base) {
         if (set.every(p => p.texture)) this.shown = { set, t: this.time - i, time: this.time }
         if (!this.shown) clouds = 0              // while loading, the last complete picture stays up
       }
-      const clear = tint ? picture('likely.webp', true) : null
+      const clear = tint ? picture('tonight.webp', true) : null
       if (!clear?.texture) tint = 0
       if (!clouds && !tint) return
       const any = clear?.texture || this.shown.set[0].texture
@@ -161,7 +158,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   if (map.isStyleLoaded()) add(); else await new Promise(done => map.once('load', () => { add(); done() }))
 
   const button = (id, text, colour) => { const b = el('button', { type: 'button', id, ariaPressed: 'false' }, el('i', {}), text); b.firstChild.style.background = colour; return b }
-  const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Clear tonight', `rgb(${LILAC})`)
+  const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Cloud cover tonight', `rgb(${CLOUD})`)
   const icon = (path, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   const opener = el('button', { type: 'button', id: 'weather-open', ariaExpanded: 'false' }), brief = el('span', { textContent: 'Clouds' })
   opener.innerHTML = icon('M7 18.5h10a4 4 0 0 0 .6-7.95A5.75 5.75 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z', 22)
@@ -174,8 +171,8 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   const slider = el('input', { type: 'range', id: 'scrub', min: 0, max: span / 6e4, step: 5, ariaLabel: 'Forecast time' })
   const ticks = el('div', { id: 'hours', ariaHidden: 'true' }), sky = el('div', { id: 'night', ariaHidden: 'true' })
   const scrubber = el('div', { id: 'scrubber', hidden: true }, play, el('div', { id: 'track' }, el('div', { id: 'when' }, time, age), el('div', { id: 'rail' }, sky, slider), ticks))
-  const key = el('div', { id: 'key', hidden: true }, el('i', {}), 'Likely to stay clear all night')
-  key.firstChild.style.background = `rgba(${LILAC},.55)`
+  const swatch = (className, text) => el('span', {}, el('i', { className }), text)
+  const key = el('div', { id: 'key', hidden: true }, swatch('open', 'Likely clear all night'), swatch('shaded', 'May cloud over'), el('small', { textContent: 'Lower 48 states' }))
   const options = el('div', { id: 'weather-options', hidden: true }, el('div', { id: 'weather-buttons' }, cloudsButton, clearButton, closer), scrubber, key)
   box.replaceChildren(opener, options)
   box.hidden = false
@@ -217,7 +214,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     age.title = real === 1 ? `Scanned at ${minutes.format(seen)}` : `${hourOnly.format(Date.parse(info.run))} forecast`
   }
   // The closed button says what is on the map.
-  const named = () => { brief.textContent = pictures.clouds ? 'Clouds, ' + minutes.format(Math.round(at / 3e5) * 3e5) : pictures.tint ? 'Clear tonight' : 'Clouds' }
+  const named = () => { brief.textContent = pictures.clouds ? 'Clouds, ' + minutes.format(Math.round(at / 3e5) * 3e5) : pictures.tint ? 'Cloud cover tonight' : 'Clouds' }
   let asking = 0
   async function satellite(tries = 4) {          // the newest scan, looked for only while the clouds are on screen
     clearTimeout(asking)
@@ -277,8 +274,9 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     label()
     map.triggerRepaint()
   }
-  const setClouds = on => { toggle(cloudsButton, 'clouds', on); scrubber.hidden = !on; if (on) { loadAll().catch(failed); satellite() } else setPlaying(false) }
-  const setClear = on => { toggle(clearButton, 'tint', on); key.hidden = !on; if (on) pictures.loadClear().catch(failed) }
+  // Only one of the two is on at a time, because both are drawn as cloud.
+  const setClouds = on => { if (on && pictures.tint) setClear(false); toggle(cloudsButton, 'clouds', on); scrubber.hidden = !on; if (on) { loadAll().catch(failed); satellite() } else setPlaying(false) }
+  const setClear = on => { if (on && pictures.clouds) setClouds(false); toggle(clearButton, 'tint', on); key.hidden = !on; if (on) pictures.loadClear().catch(failed) }
   cloudsButton.onclick = () => setClouds(cloudsButton.ariaPressed !== 'true')
   clearButton.onclick = () => setClear(clearButton.ariaPressed !== 'true')
   play.onclick = () => { moved = true; setPlaying(!playing) }

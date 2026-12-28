@@ -8,7 +8,7 @@ Pictures are in the Web Mercator projection, so the map can draw them without re
   <run>/cloud-<hour>.webp  grey level = cloud cover, 0 to 100 percent
   <run>/drift-<hour>.png   how far cloud moves from this hour to the next: red = east, green = south, 128 = none,
                            in steps of a quarter picture point. The page uses it to move clouds between hours.
-  <run>/likely.webp        grey level = chance that the night stays clear
+  <run>/tonight.webp       grey level = how strongly to shade a place, 0 where the night is likely to stay clear
   latest.json              names the current run; written last, so a page never sees half a run
 """
 import datetime as dt, json, re, shutil, sys, urllib.error, urllib.request
@@ -120,11 +120,14 @@ def main(out):
     dark = np.stack([sun_height(t, LAT, LON) <= DARK for t in hours])
     near = np.stack([gaussian_filter(c, 8.8) for c in raw])
     mean, most = (near * dark).sum(0) / np.maximum(dark.sum(0), 1), (near * dark).max(0)
-    likely = dark.any(0) / (1 + np.exp(1.674 * np.log1p(mean) + 1.094 * np.log1p(most) - 8.061))
-    Image.fromarray(np.rint(likely * inside * 255).astype(np.uint8)).convert('RGB').save(folder / 'likely.webp', quality=90, method=6)
+    risk = 1 - dark.any(0) / (1 + np.exp(1.674 * np.log1p(mean) + 1.094 * np.log1p(most) - 8.061))
+    s = np.clip((risk - .2) / .2, 0, 1)
+    usual = (raw * dark).sum(0) / np.maximum(dark.sum(0), 1)    # the average cloud of the night gives the shading its shape
+    shade = s * s * (3 - 2 * s) * (.4 + .6 * usual / 100)
+    Image.fromarray(np.rint(shade * inside * 255).astype(np.uint8)).convert('RGB').save(folder / 'tonight.webp', quality=80, method=6)
 
     stamp = lambda t: f'{t:%Y-%m-%dT%H:%MZ}'
-    text = json.dumps({'version': 2, 'run': stamp(run), 'made': stamp(now), 'folder': name, 'hours': [stamp(t) for t in hours],
+    text = json.dumps({'version': 3, 'run': stamp(run), 'made': stamp(now), 'folder': name, 'hours': [stamp(t) for t in hours],
         'bounds': [WEST, SOUTH, EAST, NORTH], 'size': [w, h],
         'sun_below': DARK}, indent=1)
     (out / 'latest.tmp').write_text(text)

@@ -11,7 +11,10 @@ const DARK = -18                                                             // 
 // Chance that at least 90% of the dark hours stay clear, from the average and the highest cloud forecast within about 40 km.
 // Fitted to 28 nights through 2026 against the satellite's cloud mask. See "Clear tonight" in the README.
 const chance = (mean, most) => 1 / (1 + Math.exp(1.674 * Math.log1p(mean) + 1.094 * Math.log1p(most) - 8.061))
-export const VERSION = 2                                                     // of the files; a new one makes the service remake them
+// Places likely to stay clear are left unmarked. The edge lies at a 30% risk of cloud and fades over this range, because a forecast
+// cannot say exactly where the clear sky ends.
+const RISK_FROM = .2, RISK_TO = .4
+export const VERSION = 3                                                     // of the files; a new one makes the service remake them
 const LEFT = -3272421.46, TOP = 3790842.11, CELL = 2539.7, RADIUS = 6371200  // the forecast grid, metres
 export const R = Math.PI / 180
 export const merc = lat => Math.asinh(Math.tan(lat * R))
@@ -103,7 +106,8 @@ export const webp = (grey, quality) => sharp(grey, { raw: { width: W, height: H,
 /** Makes the pictures for a run, hands each to save(file, bytes), and returns what latest.json should say. */
 export async function makePictures({ run, name: folder, hours }, save, now = Date.now()) {
   const { col, row, inside, lats } = layout()
-  const greys = [], w = W >> 2, h = H >> 2, sum = new Float32Array(w * h), most = new Float32Array(w * h), dark = new Uint8Array(w * h)
+  const greys = [], w = W >> 2, h = H >> 2, sum = new Float32Array(w * h), most = new Float32Array(w * h), dark = new Uint8Array(w * h), night = new Float32Array(W * H)
+  const quarter = (x, y) => Math.min(h - 1, y >> 2) * w + Math.min(w - 1, x >> 2)
   for (let k = 0; k < hours.length; k += 4) {    // four at a time keeps the memory use low
     const part = hours.slice(k, k + 4)
     const fields = await Promise.all(part.map(t => skyCover(run, (t - run) / HOUR)))
@@ -114,8 +118,10 @@ export async function makePictures({ run, name: folder, hours }, save, now = Dat
         grey[i] = Math.round(cover[i] * inside[i] * 2.55)
       }
       const near = blur(shrink(cover, W, H, 4), w, h, 2.2)                   // the sky within about 40 km
+      const now = new Uint8Array(w * h)
       for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++)
-        if (sunHeight(t, WEST + (x * 4 + 2) * STEP, lats[y * 4 + 2]) <= DARK) { dark[i]++; sum[i] += near[i]; most[i] = Math.max(most[i], near[i]) }
+        if (sunHeight(t, WEST + (x * 4 + 2) * STEP, lats[y * 4 + 2]) <= DARK) { now[i] = 1; dark[i]++; sum[i] += near[i]; most[i] = Math.max(most[i], near[i]) }
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) if (now[quarter(x, y)]) night[i] += cover[i]
       greys.push(grey)
       fields[j] = null
     })
@@ -127,9 +133,13 @@ export async function makePictures({ run, name: folder, hours }, save, now = Dat
     for (let i = 0; i < d.u.length; i++) { rgb[3 * i] = step(d.u[i]); rgb[3 * i + 1] = step(d.v[i]) }
     await save(`${folder}/drift-${name(hours[k])}.png`, await sharp(rgb, { raw: { width: d.width, height: d.height, channels: 3 } }).png().toBuffer())
   }
-  const likely = new Float32Array(w * h), picture = new Uint8Array(W * H)
-  for (let i = 0; i < likely.length; i++) likely[i] = dark[i] ? chance(sum[i] / dark[i], most[i]) : 0
-  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) picture[i] = Math.round(255 * inside[i] * sample(likely, w, h, (x - 1.5) / 4, (y - 1.5) / 4))
-  await save(`${folder}/likely.webp`, await webp(picture, 90))
+  const risk = new Float32Array(w * h), picture = new Uint8Array(W * H)
+  for (let i = 0; i < risk.length; i++) risk[i] = dark[i] ? 1 - chance(sum[i] / dark[i], most[i]) : 1   // that the night does not stay clear
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    const s = Math.min(1, Math.max(0, (sample(risk, w, h, (x - 1.5) / 4, (y - 1.5) / 4) - RISK_FROM) / (RISK_TO - RISK_FROM)))
+    const usual = night[i] / Math.max(1, dark[quarter(x, y)])                // the average cloud of the night gives the shading its shape
+    picture[i] = Math.round(255 * inside[i] * s * s * (3 - 2 * s) * (.4 + .6 * usual / 100))
+  }
+  await save(`${folder}/tonight.webp`, await webp(picture, 80))
   return { version: VERSION, run: stamp(run), made: stamp(now), folder, hours: hours.map(stamp), bounds: [WEST, SOUTH, EAST, NORTH], size: [W, H], sun_below: DARK }
 }
