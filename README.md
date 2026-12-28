@@ -9,7 +9,7 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 | Path | What it is |
 |---|---|
 | `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
-| `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of clear hours. See below. |
+| `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of places that may cloud over tonight. See below. |
 | `weather-service/` | The Netlify service that keeps the forecast pictures current. |
 | `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
 | `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
@@ -24,25 +24,40 @@ Any static server that supports range requests works, such as `npx http-server .
 
 ## Tonight's weather
 
-The small service in `weather-service/` runs on Netlify. Every ten minutes it looks for a newer hourly cloud forecast for the
-continental US (NOAA's National Blend of Models). When there is one, it makes about 1.5 MB of pictures for the coming night, stores them in
-Netlify Blobs and serves them under `/weather/`. Making pictures does not need a new deploy. Without them, or once the forecast has run out,
-the page simply shows no weather controls.
+The small service in `weather-service/` runs on Netlify. Every ten minutes it looks for newer cloud forecasts, turns them into pictures for the
+next 24 hours, stores those in Netlify Blobs and serves them under `/weather/`. Making pictures does not need a new deploy. Without them, or
+once the forecast has run out, the page simply shows no weather controls. There are two sets, and the page loads only what is in view:
 
-While somebody has the clouds open, the service also turns the newest GOES-19 satellite scan, one every five minutes, into a cloud picture.
-The slider starts with that real picture and hands over to the forecast between a quarter of an hour and two hours after the scan.
-On 12 December nights the satellite picture beat the forecast only for about that long. The satellite can mistake a shoreline for thin cloud.
+- **The world:** the average of two global models, the American GFS and the European ECMWF, on a grid of about 28 km. New runs come out four
+  times a day. The ECMWF forecast has a step of three hours, and its clouds are moved along in between.
+- **The continental US:** NOAA's National Blend of Models, about 2.5 km and new every hour. It is drawn in place of the world forecast and
+  fades into it over a few degrees at its edges.
 
-`tools/make_weather.py weather` writes the same files on your own computer. To use those, set `WEATHER` in `app.js` to `weather/`.
+Against the cloud masks of the GOES-19 and Himawari-9 satellites (12 nights through 2026, night hours, land only) the average of the two global
+models was right about 79% of the time on whether a place was cloudy, GFS alone 76% and ECMWF alone 79%, and the average had the smallest error.
+
+While somebody has the clouds open, the service also makes pictures from satellites. The slider starts with those and hands over to the forecast.
+
+- **US:** the newest GOES-19 scan, one every five minutes. It gives way between a quarter of an hour and two hours after the scan. On 12
+  December nights it beat the forecast only for about that long. The satellite can mistake a shoreline for thin cloud.
+- **The world:** NOAA's hourly mosaic of cloud temperatures (GMGSI), which comes out about 40 minutes late. Cloud shows by being colder than the
+  ground. Low cloud is nearly as warm as the ground, so it is filled in from the forecast. Towards the poles, past about 60 to 72 degrees, the
+  picture is forecast only.
 
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
 are a smooth guess, not extra forecast detail.
 
-"Cloudy tonight" shades the places that may cloud over and leaves unmarked those with at least a
-70% chance of staying clear for 90% or more of tonight's dark hours, sun at least 18 degrees below the horizon. The chance comes from the average and the highest cloud forecast of the night within about 40 km. It was
-fitted to 28 nights through 2026, using the forecast made at 22 UTC and the satellite's cloud mask. On nights left out of the fit, 88% of the
-unmarked area did stay clear, and under 2% was cloudy for more than half the night. The edge of the
-shading fades out between a 60% and an 80% chance, and the shading is denser where more cloud is forecast through the night. Only one of the two pictures is on at a time, because both are drawn as cloud.
+"Cloudy tonight" shades the places that may cloud over and leaves unmarked those with at least a 70% chance of staying clear for 90% or more of
+the dark hours, sun at least 18 degrees below the horizon. Each place uses its own night: the one going on there now, or the next one when
+less than one to three hours are left. Where it never gets fully dark, the darkest hours count. The chance comes from the average and the highest
+cloud forecast of the night. On nights left out of the fits:
+
+- **US** (28 nights, forecast made at 22 UTC): 88% of the unmarked area did stay clear, and under 2% was cloudy for more than half the night.
+- **Elsewhere** (12 nights, land in the Americas, eastern Asia and Australia, forecasts 4 to 22 hours ahead): 82% to 86% stayed clear, and 2% to 5%
+  was cloudy for more than half the night. Europe, Africa and western Asia have not been checked.
+
+The edge of the shading fades out between a 60% and an 80% chance, and the shading is denser where more cloud is forecast through the night. Only
+one of the two pictures is on at a time, because both are drawn as cloud.
 
 ## The navigator
 
@@ -85,7 +100,7 @@ this is a score for comparison, not a reading that a meter would give.
 
 ## Credits
 
-Light data: Earth Observation Group, Colorado School of Mines (VIIRS). Base map: OpenFreeMap, OpenMapTiles and
+Clouds: NOAA, and ECMWF open data (CC BY 4.0, changed by averaging and redrawing). Light data: Earth Observation Group, Colorado School of Mines (VIIRS). Base map: OpenFreeMap, OpenMapTiles and
 OpenStreetMap contributors (ODbL). Towns: GeoNames (CC BY 4.0). Elevation in the model: AWS Terrain Tiles.
 
 ## Links

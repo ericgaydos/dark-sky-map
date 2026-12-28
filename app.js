@@ -17,7 +17,7 @@ maplibregl.addProtocol('sky', skyProtocol)
 let map
 try {
   map = new maplibregl.Map({ container: 'map', style, hash: 'map', center: [-96, 39], zoom: innerWidth < 640 ? 2.6 : 3.7, minZoom: 1, maxZoom: 17,
-    attributionControl: { compact: true, customAttribution: 'Clouds: NOAA' }, dragRotate: false, pitchWithRotate: false, touchPitch: false })
+    attributionControl: { compact: true, customAttribution: 'Clouds: NOAA, <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF</a> (modified)' }, dragRotate: false, pitchWithRotate: false, touchPitch: false })
 } catch (e) {
   notice('This map needs WebGL, which this browser has turned off or does not support.')
   throw e

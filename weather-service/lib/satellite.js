@@ -3,12 +3,14 @@ import { File as Hdf5 } from 'jsfive'
 import sharp from 'sharp'
 import { EAST, H, HOUR, NORTH, R, SOUTH, STEP, W, WEST, get, merc, name, stamp, webp } from './forecast.js'
 import { blur, sample } from './image.js'
+import { SIDE, gfsField, latitude, toMap } from './world.js'
 
 const BUCKET = 'https://noaa-goes19.s3.amazonaws.com'
 const COLS = 2500, ROWS = 1500                                               // the satellite's own picture of the continental US
 const PIXEL = 5.6e-5, FIRST_X = -.101332, FIRST_Y = .128212                  // its viewing angles, radians
 const FAR = 35786023, WIDE = 6378137, TALL = 6356752.31414, ABOVE = -75      // satellite height, the Earth's radii, longitude below it
 const TOO_OLD = 90 * 60e3
+const WORLD = 'https://noaa-gmgsi-pds.s3.amazonaws.com', WORLD_TOO_OLD = 3 * HOUR
 
 /** The files of one kind for an hour: scan start in ms and address, oldest first. */
 async function scans(kind, match, hour) {
@@ -94,6 +96,64 @@ export async function refreshSatellite(store, now = Date.now()) {
   const file = `satellite/${stamp(scan.time).replace(/\D/g, '')}.webp`
   await store.set(file, new Blob([await webp(picture, 72)]))
   await store.setJSON('satellite.json', { time: stamp(scan.time), file })
-  for (const { key } of (await store.list({ prefix: 'satellite/' })).blobs) if (key !== file && key !== before?.file) await store.delete(key)
+  for (const { key } of (await store.list({ prefix: 'satellite/2' })).blobs) if (key !== file && key !== before?.file) await store.delete(key)
+  return scan
+}
+
+const shownWorld = store => store.get('satellite-world.json', { type: 'json', consistency: 'strong' })
+
+/** Like latestScan, for the world. */
+export async function latestWorldScan(store, now = Date.now()) {
+  const s = await shownWorld(store)
+  return s && now - Date.parse(s.time) < WORLD_TOO_OLD ? s : null
+}
+
+/** The newest hourly picture of the world's cloud temperatures, joined by NOAA from the satellites of several countries, or null. */
+export async function newestWorldScan(now) {
+  for (let hour = Math.floor(now / HOUR) * HOUR, n = 0; n < 3; n++, hour -= HOUR) {
+    const d = stamp(hour), list = new TextDecoder().decode(await get(`${WORLD}/?list-type=2&prefix=GMGSI_LW/${d.slice(0, 10).replaceAll('-', '/')}/${d.slice(11, 13)}/`))
+    const key = list.match(/<Key>([^<]*)/)?.[1]
+    if (key) return { time: hour, url: `${WORLD}/${key}` }
+  }
+  return null
+}
+
+/** Cloud cover of the world for a scan, 0 to 255. Cloud shows by being colder than the ground, whose temperature (`ground`, kelvin) comes
+ *  from the forecast. Low cloud is nearly as warm as the ground, so it comes from the forecast too (`low`, 0 to 100). `fill` (0 to 255) is
+ *  the forecast for the same moment, used near the poles where the satellites see nothing. */
+export function worldPicture(heat, tops, bottom, ground, low, fill) {
+  const cols = 4999, rows = 3000, n = SIDE * SIDE, kelvin = c => c > 176 ? 418 - c : 330 - c / 2       // from NOAA's 0 to 255 scale
+  const down = (merc(tops) - merc(bottom)) / (rows - 1), out = new Uint8Array(n)
+  const cold = new Float32Array(n), seenHere = new Float32Array(n)
+  // Each picture point covers about 3.5 by 4 points of the scan, so several are averaged.
+  for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++, i++) {
+    let sum = 0, count = 0
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const r = Math.round((merc(tops) - merc(latitude(y + b / 3))) / down), c = (Math.round((x + .5 + a / 3) / SIDE * 360 / .072) + cols) % cols
+      if (r < 0 || r >= rows) continue
+      const v = heat[r * cols + c]
+      if (v > 0) { sum += kelvin(v); count++ }
+    }
+    if (count) { cold[i] = ground[i] - sum / count; seenHere[i] = Math.min(1, Math.max(0, (72 - Math.abs(latitude(y))) / 12)) }
+  }
+  const trust = blur(seenHere, SIDE, SIDE, 12).map((v, i) => seenHere[i] && Math.min(seenHere[i], Math.max(0, 2 * v - 1)))
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(1, Math.max(0, (cold[i] - 6) / 10)), dense = .45 + .55 * Math.min(1, Math.max(0, cold[i] / 60)) ** .7
+    out[i] = Math.round(255 * Math.max(s * dense, .6 * low[i] / 100) * trust[i] + .8 * fill[i] * (1 - trust[i]))
+  }
+  return out
+}
+
+/** Like refreshSatellite, for the world. */
+export async function refreshWorldSatellite(store, now = Date.now()) {
+  const [scan, before, forecast] = await Promise.all([newestWorldScan(now), shownWorld(store), store.get('world.json', { type: 'json' })])
+  if (!scan || !forecast || before?.time === stamp(scan.time)) return null
+  const run = Date.parse(forecast.run), hour = (scan.time - run) / HOUR
+  const [file, ground, low, fill] = await Promise.all([get(scan.url), gfsField(run, hour, 'TMP:surface'), gfsField(run, hour, 'LCDC:low cloud layer'), gfsField(run, hour, 'TCDC:entire atmosphere')])
+  const tops = read(file, 'lat'), picture = worldPicture(read(file, 'data'), tops[0], tops.at(-1), toMap(ground), toMap(low), toMap(fill).map(v => v * 2.55))
+  const name = `satellite/world${stamp(scan.time).replace(/\D/g, '')}.webp`
+  await store.set(name, new Blob([await webp(picture, 60, SIDE, SIDE)]))
+  await store.setJSON('satellite-world.json', { time: stamp(scan.time), file: name })
+  for (const { key } of (await store.list({ prefix: 'satellite/world' })).blobs) if (key !== name && key !== before?.file) await store.delete(key)
   return scan
 }
