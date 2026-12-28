@@ -36,11 +36,14 @@ export async function get(url, range) {
   }
 }
 
-/** Whether a run is out. Its files do not come out in order, so the last, the first and some in between are looked for. */
+async function exists(url) {
+  const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(8e3) })
+  if (!r.ok && r.status !== 404) throw Error(`${url} ${r.status}`)
+  return r.ok
+}
+/** Whether a run is out for all of its hours. The files do not come out in order. */
 export async function allThere(hours, address) {
-  if (!await get(address(hours.at(-1)))) return false
-  const some = [0, .2, .4, .6, .8].map(f => hours[Math.floor(f * hours.length)])
-  return (await Promise.all(some.map(t => get(address(t))))).every(Boolean)
+  return await exists(address(hours.at(-1))) && (await Promise.all(hours.map(t => exists(address(t))))).every(Boolean)
 }
 
 /** The hours to show, and the newest run that already covers them. */

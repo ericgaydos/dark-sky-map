@@ -121,8 +121,8 @@ export async function newestWorldScan(now) {
 /** Cloud cover of the world for a scan, 0 to 255. Cloud shows by being colder than the ground, whose temperature (`ground`, kelvin) comes
  *  from the forecast. Low cloud is nearly as warm as the ground, so it comes from the forecast too (`low`, 0 to 100). `fill` (0 to 255) is
  *  the forecast for the same moment, used near the poles where the satellites see nothing. */
-export function worldPicture(heat, tops, bottom, ground, low, fill) {
-  const cols = 4999, rows = 3000, n = SIDE * SIDE, kelvin = c => c > 176 ? 418 - c : 330 - c / 2       // from NOAA's 0 to 255 scale
+export function worldPicture(heat, ground, low, fill) {
+  const cols = 4999, rows = 3000, tops = 72.71541, bottom = -72.73677, n = SIDE * SIDE, kelvin = c => c > 176 ? 418 - c : 330 - c / 2       // from NOAA's 0 to 255 scale
   const down = (merc(tops) - merc(bottom)) / (rows - 1), out = new Uint8Array(n)
   const cold = new Float32Array(n), seenHere = new Float32Array(n)
   // Each picture point covers about 3.5 by 4 points of the scan, so several are averaged.
@@ -150,7 +150,9 @@ export async function refreshWorldSatellite(store, now = Date.now()) {
   if (!scan || !forecast || before?.time === stamp(scan.time)) return null
   const run = Date.parse(forecast.run), hour = (scan.time - run) / HOUR
   const [file, ground, low, fill] = await Promise.all([get(scan.url), gfsField(run, hour, 'TMP:surface'), gfsField(run, hour, 'LCDC:low cloud layer'), gfsField(run, hour, 'TCDC:entire atmosphere')])
-  const tops = read(file, 'lat'), picture = worldPicture(read(file, 'data'), tops[0], tops.at(-1), toMap(ground), toMap(low), toMap(fill).map(v => v * 2.55))
+  const heat = read(file, 'data')
+  if (heat.length !== 4999 * 3000) throw Error('the world satellite picture has changed')
+  const picture = worldPicture(heat, toMap(ground), toMap(low), toMap(fill).map(v => v * 2.55))
   const name = `satellite/world${stamp(scan.time).replace(/\D/g, '')}.webp`
   await store.set(name, new Blob([await webp(picture, 60, SIDE, SIDE)]))
   await store.setJSON('satellite-world.json', { time: stamp(scan.time), file: name })
