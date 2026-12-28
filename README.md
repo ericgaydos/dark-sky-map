@@ -1,7 +1,7 @@
 # Dark sky map
 
-A worldwide map of how dark the night sky is. Search for a place, or pick any point, to read its sky brightness,
-both straight overhead and averaged over the whole visible sky.
+A worldwide map of how dark the night sky is. Search for a place, or pick any point, to read its sky brightness.
+The colours and the main value are the average over the whole visible sky. The value straight overhead is shown under it.
 It is a static page with no build step and no keys. GitHub Pages serves it from the top level of the `main` branch.
 
 Live at https://ericgaydos.github.io/dark-sky-map/
@@ -14,7 +14,7 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 | `weather-service/` | The Netlify service that keeps the forecast pictures current. |
 | `navigator/` | The [navigator](https://ericgaydos.github.io/dark-sky-map/navigator/): an arrow and distance to the nearest dark sky. See below. |
 | `data/navigator.bin` | Where the arrow may point, made by `tools/make_navigator.py`. |
-| `data/sky.pmtiles` | Brightness straight overhead, made from `skybright.bin` by `tools/make_tiles.py`. |
+| `data/sky.pmtiles` | Brightness straight overhead, read only for a picked spot. Made from `skybright.bin` by `tools/make_tiles.py`. |
 | `data/allsky.pmtiles` | Whole-sky average, made the same way from `allsky.bin`. |
 | `data/places.txt` | About 135,000 towns for instant search, made by `tools/make_places.cjs`. |
 | `vendor/` | MapLibre GL JS 6.23.1 and PMTiles 4.5.0, unchanged apart from removed source map links. |
@@ -107,7 +107,7 @@ OpenStreetMap contributors (ODbL). Towns: GeoNames (CC BY 4.0). Elevation in the
 ## Links
 
 The part of the address after `#` holds what is on screen, so a copied link opens the same view: `map` (zoom, latitude, longitude), `p` and
-`name` (the picked spot), `view=whole`, `sky=clouds` or `sky=tonight`, `time` (UTC, once someone has moved the slider) and `menu=open`. A
+`name` (the picked spot), `sky=clouds` or `sky=tonight`, `time` (UTC, once someone has moved the slider) and `menu=open`. A
 time that the current forecast does not cover opens at the present.
 
 ## Tonight's clear hours for a spot
@@ -120,5 +120,5 @@ only) the satellites found such hours clear 86% of the time in the US and 81% el
 
 ## Publishing a change
 
-Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js`, `weather.js` or `spot.js`, raise the `?v=`
-number in `index.html` and, for the last two, in `app.js`, so that a reload gets the new files at once.
+Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js`, or a script
+`app.js` loads, raise its `?v=` number in `index.html` or `app.js`, so that a reload gets the new files at once.

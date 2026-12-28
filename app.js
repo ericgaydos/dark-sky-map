@@ -1,7 +1,7 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs'
-import { style } from './basemap.js'
+import { style } from './basemap.js?v=2'
 import { setupSearch } from './search.js'
-import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js'
+import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js?v=2'
 import { tonight } from './spot.js?v=1'
 import { setupWeather } from './weather.js?v=2'
 
@@ -30,12 +30,11 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-ri
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, timeout: 15000 }, fitBoundsOptions: { maxZoom: 9 } })
 map.addControl(locate, 'top-right')
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right')
-const isSky = id => id === 'overhead' || id === 'whole'
 map.on('error', e => {
   console.warn(e.error)
-  if (isSky(e.sourceId)) notice('The sky brightness data did not load. Check your connection and reload the page.')
+  if (e.sourceId === 'whole') notice('The sky brightness data did not load. Check your connection and reload the page.')
 })
-map.on('data', e => { if (isSky(e.sourceId) && e.tile) notice('') })
+map.on('data', e => { if (e.sourceId === 'whole' && e.tile) notice('') })
 
 const marker = new maplibregl.Marker({ color: '#f3e9b8' })
 let turn = 0
@@ -50,26 +49,14 @@ const amount = a => a < .01 ? 'no brighter' : a < 1 ? `${Math.round(a * 100)}% b
 /** One plain sentence or two about a spot, given its overhead and whole-sky readings. */
 function explain({ overhead, whole }) {
   const a = artificial(overhead), b = artificial(whole)
-  const p = el('p', { id: 'explain' }, el('strong', { textContent: describe(overhead) + ' ' }))
+  const p = el('p', { id: 'explain' }, el('strong', { textContent: describe(whole) + ' ' }))
   p.append(a < .01 && b < .01 ? 'No measurable artificial light anywhere in the sky.'
-    : `Compared with a natural sky: ${amount(a)} straight up, ${amount(b)} averaged over the whole sky.`)
+    : `Compared with a natural sky: ${amount(b)} averaged over the whole sky, ${amount(a)} straight up.`)
   if (overhead >= 21.5 && b >= .33) p.append(' Expect some town glow low in the sky.')
   return p
 }
 
-let view = 'overhead', picked = null             // the map being shown, and the readings in the panel
-const radio = v => document.querySelector(`#views input[value=${v}]`)
-const UNITS = { overhead: 'Brightness straight overhead in mag/arcsec². Higher is darker.',
-  whole: 'Average over the whole sky, on the same scale: 22 is a natural sky.' }
-function setView(v) {
-  view = v
-  radio(v).checked = true
-  $('units').textContent = UNITS[v]
-  mark(picked && picked[v])
-  const show = () => { for (const id of ['overhead', 'whole']) map.setLayoutProperty(id, 'visibility', id === v ? 'visible' : 'none') }
-  if (map.getLayer('overhead')) show(); else map.once('styledata', show)
-}
-$('views').onchange = e => { setView(e.target.value); setAddress('view', view === 'whole' ? 'whole' : '') }
+let picked = null                                // the readings in the panel: { overhead, whole }
 
 async function pick({ lng, lat, name, detail, share = true }) {
   const mine = ++turn
@@ -88,12 +75,10 @@ async function pick({ lng, lat, name, detail, share = true }) {
   document.body.classList.add('picked')
   if (innerWidth < 640) document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
   picked = overhead === null || whole === null ? null : { overhead, whole }
-  mark(picked && picked[view])
-  for (const v of ['overhead', 'whole']) {
-    const b = radio(v).nextElementSibling
-    b.hidden = !picked
-    b.textContent = picked ? picked[v].toFixed(2) : ''
-  }
+  mark(picked && whole)
+  $('value').hidden = !picked
+  if (picked) $('value').replaceChildren(el('b', { textContent: whole.toFixed(2) }), el('span', { textContent: 'Whole sky' }),
+    el('small', { textContent: `${overhead.toFixed(2)} straight overhead` }))
   const copy = el('button', { type: 'button', textContent: 'Copy link' })
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Copied' } catch { copy.textContent = 'Copy failed' }
@@ -106,7 +91,7 @@ async function pick({ lng, lat, name, detail, share = true }) {
       el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' }), copy))
 }
 
-// The address keeps the picked point, the view and the weather choices next to the map position MapLibre writes, so that a shared link
+// The address keeps the picked point and the weather choices next to the map position MapLibre writes, so that a shared link
 // opens the same map.
 function fromHash(key) {
   const value = location.hash.slice(1).split('&').find(s => s.startsWith(key + '='))?.slice(key.length + 1)
@@ -118,7 +103,7 @@ function setAddress(key, value) {
   history.replaceState(history.state, '', '#' + rest.join('&'))
 }
 function fromAddress() {
-  setView(fromHash('view') === 'whole' ? 'whole' : 'overhead')
+  setAddress('view', '')                         // links from when there were two views to choose from
   const p = fromHash('p')?.match(/^(-?[\d.]+),(-?[\d.]+)$/)
   if (p && Math.abs(p[1]) <= 90) pick({ lat: +p[1], lng: +p[2], name: fromHash('name')?.replaceAll('+', ' ').trim().slice(0, 80) })
 }
@@ -135,10 +120,10 @@ if (matchMedia('(hover: hover)').matches) {
   map.on('mousemove', async e => {
     const mine = ++hover
     if (map.getZoom() < 4) return                // the full-detail tiles are too many to fetch when zoomed far out
-    const m = await skyAt(view, e.lngLat.lng, e.lngLat.lat).catch(() => null)
+    const m = await skyAt('whole', e.lngLat.lng, e.lngLat.lat).catch(() => null)
     if (mine === hover) mark(m)
   })
-  map.on('mouseout', () => { hover++; mark(picked && picked[view]) })
+  map.on('mouseout', () => { hover++; mark(picked && picked.whole) })
 }
 
 setupSearch(p => {

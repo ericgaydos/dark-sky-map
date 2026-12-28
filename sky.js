@@ -41,9 +41,9 @@ export async function skyAt(view, lng, lat) {
 /** Artificial light as a multiple of the natural sky. */
 export const artificial = m => Math.max(0, 10 ** ((22 - m) / 2.5) - 1)
 
-// The first two limits are the ones the Sky Tracker device uses.
-const NAMES = [[21.9, 'Very dark overhead.'], [21.5, 'Fairly dark overhead.'], [20.5, 'Some light pollution overhead.'],
-  [19, 'Bright overhead, like a suburb.'], [0, 'Very bright overhead, like a city.']]
+// Names for a whole-sky reading. The first two limits are the ones the Sky Tracker device uses.
+const NAMES = [[21.7, 'Very dark sky.'], [21.1, 'Fairly dark sky.'], [20.5, 'Some light pollution.'],
+  [19, 'Bright sky, like a suburb.'], [0, 'Very bright sky, like a city.']]
 export const describe = m => NAMES.find(([limit]) => m >= limit - 1e-9)[1]
 
 // Colour stops: mag/arcsec², red, green, blue, opacity. Lightness rises steadily so brighter sky always looks brighter.
