@@ -15,7 +15,7 @@
 <link rel="modulepreload" href="basemap.js?v=3">
 <link rel="modulepreload" href="search.js?v=3">
 <link rel="modulepreload" href="match.js">
-<link rel="modulepreload" href="sky.js?v=3">
+<link rel="modulepreload" href="sky.js?v=4">
 <link rel="modulepreload" href="spot.js?v=1">
 <link rel="modulepreload" href="weather.js?v=4">
 <link rel="preconnect" crossorigin href="https://tiles.openfreemap.org">
@@ -23,11 +23,11 @@
 <script src="vendor/pmtiles.js" defer></script>
 <script type="module">
 import { opening } from './basemap.js?v=3'
-import { preload } from './sky.js?v=3'
+import { preload } from './sky.js?v=4'
 preload('whole', opening())
 fetch('vendor/maplibre-gl-worker.mjs?v=6.23.1', { priority: 'low' }).then(r => r.arrayBuffer()).catch(() => {})     // MapLibre finds it in the browser's cache
 </script>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </head>
 <body>
 <div id="map"></div>

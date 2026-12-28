@@ -35,7 +35,7 @@ class Parts {
 const archive = (file, version) => new pmtiles.PMTiles(new Parts(new URL(file, import.meta.url).href, version))
 // Two maps on one scale: straight overhead, and the average over the whole visible sky. 22 is a natural sky in both.
 // Raise a file's number when the file is replaced.
-const MAPS = { overhead: archive('data/sky.pmtiles', 1), whole: archive('data/allsky.pmtiles', 1) }
+const MAPS = { overhead: archive('data/sky.pmtiles', 2), whole: archive('data/allsky.pmtiles', 1) }
 /** Fetches the table of contents of a map ahead of its first tile. */
 export const prepare = view => MAPS[view].source.start().catch(() => {})
 const cache = new Map()

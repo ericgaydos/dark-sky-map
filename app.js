@@ -1,7 +1,7 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs'
 import { opening, style } from './basemap.js?v=3'
 import { setupSearch } from './search.js?v=3'
-import { along, artificial, describe, gradient, prepare, skyAt, skyProtocol } from './sky.js?v=3'
+import { along, artificial, describe, gradient, prepare, skyAt, skyProtocol } from './sky.js?v=4'
 import { tonight } from './spot.js?v=1'
 import { setupWeather } from './weather.js?v=4'
 
