@@ -1,44 +1,26 @@
-// The search box. Towns come from a list loaded once, so suggestions are instant and nothing typed is sent anywhere.
+// The search box. Towns come from a list that a worker (towns.js) loads once, so suggestions are
+// instant and nothing typed is sent anywhere.
 // Pressing Enter with no suggestion chosen, or picking the last row, asks OpenStreetMap's Nominatim. Its rules forbid
 // search-as-you-type and allow one request a second, so it is only ever called on an explicit request.
-const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const countries = new Intl.DisplayNames(['en'], { type: 'region' })
-const country = code => { try { return countries.of(code) } catch { return code } }
-const STATES = Object.fromEntries('AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming'.split(',').map(s => [s.slice(0, 2), s.slice(3)]))
+import { fold } from './match.js'
 
-let list
-const towns = () => list ??= fetch(new URL('data/places.txt', import.meta.url)).then(r => {
-  if (!r.ok) throw Error(r.status)
-  return r.text()
-}).then(text => text.split('\n').map((row, rank) => {
-  const [name, state, code, lat, lng] = row.split('\t')
-  return { name, state, code, lat: +lat, lng: +lng, rank, key: fold(name) }
-})).catch(e => { list = null; throw e })
-
-const areas = new Map()                          // "PA" -> "pa pennsylvania us united states usa"
-function area(t) {
-  const id = t.state + '/' + t.code
-  if (!areas.has(id)) areas.set(id, ' ' + fold([t.state, STATES[t.state] ?? '', t.code, country(t.code), { US: 'usa', GB: 'uk' }[t.code] ?? ''].join(' ')))
-  return areas.get(id)
-}
-const place = t => ({ name: t.name, detail: [STATES[t.state], country(t.code)].filter(Boolean).join(', '), lat: t.lat, lng: t.lng, zoom: 9, rank: t.rank })
-
-/** Towns that match, best first: exact names, then names that start with the text, each largest first. */
-export function match(all, text, limit = 7) {
-  const words = fold(text).split(' ').filter(Boolean), exact = [], starts = []
-  if (!words.length) return []
-  for (const t of all) {
-    if (!t.key.startsWith(words[0])) continue
-    // Take as many words as the name uses, then the rest must match the state or country: "paris texas".
-    let n = words.length
-    while (n && !t.key.startsWith(words.slice(0, n).join(' '))) n--
-    if (!n) continue
-    if (n < words.length && (t.key !== words.slice(0, n).join(' ') || !words.slice(n).every(w => area(t).includes(' ' + w)))) continue
-    const whole = t.key === words.slice(0, n).join(' ')
-    if (whole) exact.push(t); else if (starts.length < limit) starts.push(t)
-    if (exact.length >= limit) break
+let worker, asked = 0
+const answers = new Map()                        // question number to what to do with the towns found
+const ready = () => {
+  if (worker) return worker
+  worker = new Worker(new URL('towns.js', import.meta.url), { type: 'module' })
+  worker.onmessage = ({ data: { id, found, done } }) => { const f = answers.get(id); if (done) answers.delete(id); f?.(found, done) }
+  worker.onerror = () => {                       // without the list, the wide search still works
+    worker.terminate(); worker = null
+    for (const [id, f] of [...answers]) { answers.delete(id); f([], true) }
   }
-  return [...exact, ...starts].slice(0, limit).map(place)
+  worker.postMessage(null)
+  return worker
+}
+/** Looks up towns by name. `then(found, done)` may be called twice: with the largest towns while the list loads, and with the full answer. */
+function towns(text, limit, whole, then) {
+  answers.set(++asked, then)
+  ready().postMessage({ id: asked, text, limit, whole })
 }
 
 /** "41.66, -77.82", "41.66N 77.82W" or a pasted pair, or null. */
@@ -50,10 +32,10 @@ export function coordinates(text) {
 }
 
 let last = 0
-const answers = new Map()
+const known = new Map()
 async function nominatim(text) {
   const key = fold(text)
-  if (answers.has(key)) return answers.get(key)
+  if (known.has(key)) return known.get(key)
   const wait = last + 1100 - Date.now()
   last = Math.max(Date.now(), last + 1100)
   if (wait > 0) await new Promise(r => setTimeout(r, wait))
@@ -63,7 +45,7 @@ async function nominatim(text) {
     const [name, ...rest] = p.display_name.split(', '), [s, n, w, e] = p.boundingbox.map(Number)
     return { name, detail: rest.join(', '), lat: +p.lat, lng: +p.lon, bounds: [[w, s], [e, n]] }
   })
-  answers.set(key, found)
+  known.set(key, found)
   return found
 }
 
@@ -110,18 +92,22 @@ export function setupSearch(go) {
       else show(found, found.length ? '' : 'No place found with that name. Check the spelling or add a state or country.')
     } catch { if (mine === turn) show([], 'The OpenStreetMap search did not answer. Try again in a minute, or enter coordinates.') }
   }
-  async function suggest() {
+  function suggest() {
     const text = q.value.trim(), mine = ++turn
     if (!text) return show([])
     const more = { wide: true, name: `Search everywhere for “${text}”`, detail: 'Parks, addresses and small places' }
     const c = coordinates(text)
     if (c) return show([{ ...c, name: `${c.lat}, ${c.lng}`, detail: 'Go to these coordinates' }])
-    let found = []
-    try { found = match(await towns(), text) } catch { /* the wide search still works */ }
-    if (mine === turn) show([...found, more])
+    let shown = null
+    towns(text, 7, false, found => {
+      const same = JSON.stringify(found)
+      if (mine !== turn || same === shown || shown && active >= 0) return      // the full list must not undo a choice made with the arrow keys
+      shown = same
+      show([...found, more])
+    })
   }
   q.oninput = suggest
-  q.onfocus = () => { towns().catch(() => {}); if (q.value) { q.select(); suggest() } }
+  q.onfocus = () => { ready(); if (q.value) { q.select(); suggest() } }
   // Losing focus must not close the list: a phone takes focus away when its keyboard closes, or just before a tap on
   // a result counts. Close it only when the person taps elsewhere or tabs away.
   const close = () => { turn++; show([]) }
@@ -141,8 +127,7 @@ export function setupSearch(go) {
     // Enter goes straight to a large town, or to one typed with its state or country. Anything else is searched
     // everywhere, so that "big bend" finds the national park and not a small town.
     const mine = ++turn
-    let best
-    try { best = match(await towns(), text, 1)[0] } catch { /* fall through */ }
+    const [best] = await new Promise(done => towns(text, 1, true, done))
     if (mine !== turn) return
     const typed = fold(text), full = best && fold(best.name)
     if (best && (typed === full ? best.rank < 10000 : typed.startsWith(full + ' '))) choose(best); else wide()

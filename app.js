@@ -1,9 +1,9 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs'
-import { style } from './basemap.js?v=2'
-import { setupSearch } from './search.js'
-import { along, artificial, describe, gradient, skyAt, skyProtocol } from './sky.js?v=2'
+import { opening, style } from './basemap.js?v=3'
+import { setupSearch } from './search.js?v=3'
+import { along, artificial, describe, gradient, prepare, skyAt, skyProtocol } from './sky.js?v=3'
 import { tonight } from './spot.js?v=1'
-import { setupWeather } from './weather.js?v=2'
+import { setupWeather } from './weather.js?v=3'
 
 const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
 const $ = id => document.getElementById(id)
@@ -18,8 +18,9 @@ for (const m of [22, 21.5, 20, 18, 16]) {
 maplibregl.addProtocol('sky', skyProtocol)
 let map
 try {
-  map = new maplibregl.Map({ container: 'map', style, hash: 'map', center: [-96, 39], zoom: innerWidth < 640 ? 2.6 : 3.7, minZoom: 1, maxZoom: 17,
-    attributionControl: { compact: true, customAttribution: 'Clouds: NOAA, <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF</a> (modified)' }, dragRotate: false, pitchWithRotate: false, touchPitch: false })
+  map = new maplibregl.Map({ container: 'map', style, hash: 'map', ...opening(), minZoom: 1, maxZoom: 17,
+    attributionControl: { compact: true, customAttribution: 'Clouds: NOAA, <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF</a> (modified)' }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+    pixelRatio: devicePixelRatio > 2 ? 2 : undefined })      // phones with 3 screen pixels to a point would draw twice as much for no visible gain
 } catch (e) {
   notice('This map needs WebGL, which this browser has turned off or does not support.')
   throw e
@@ -110,6 +111,7 @@ function fromAddress() {
 fromAddress()
 addEventListener('hashchange', fromAddress)
 
+map.once('idle', () => { prepare('overhead'); prepare('whole') })      // the first pick reads both
 map.on('click', e => pick(e.lngLat))
 locate.on('geolocate', e => pick({ lat: e.coords.latitude, lng: e.coords.longitude, name: 'Your location', share: false }))
 locate.on('error', () => notice('Your location is not available. Allow location for this site in your browser, or search for a place.'))
@@ -119,8 +121,8 @@ if (matchMedia('(hover: hover)').matches) {
   let hover = 0
   map.on('mousemove', async e => {
     const mine = ++hover
-    if (map.getZoom() < 4) return                // the full-detail tiles are too many to fetch when zoomed far out
-    const m = await skyAt('whole', e.lngLat.lng, e.lngLat.lat).catch(() => null)
+    // Read from the tiles on screen, which are already loaded.
+    const m = await skyAt('whole', e.lngLat.lng, e.lngLat.lat, Math.min(7, Math.max(0, Math.round(map.getZoom())))).catch(() => null)
     if (mine === hover) mark(m)
   })
   map.on('mouseout', () => { hover++; mark(picked && picked.whole) })

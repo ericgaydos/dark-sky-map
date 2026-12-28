@@ -1,8 +1,43 @@
 // The brightness data: reading it, naming it and colouring it.
 const Z = 7, T = 512
-const archive = file => new pmtiles.PMTiles(new URL(file, import.meta.url).href)
+const HEAD = 24576                               // covers the whole table of contents of either file, about 19 KB
+// Chrome on Windows can fail on parts of a file kept in its cache. PMTiles' own reader avoids the cache there too.
+const WINDOWS_CHROME = /Windows/.test(navigator.userAgent) && /Chrome|Edg/.test(navigator.userAgent)
+let early = true                                 // until the map itself asks, its program should arrive first
+/** Reads parts of a tile file. PMTiles has a reader of its own, but it asks for the table of contents in two steps, and it uses one address
+ *  for every part. Browsers that cache let only one request at a time use an address, so tiles arrived one after another. */
+class Parts {
+  constructor(url, version) { this.url = url; this.version = version; this.cache = WINDOWS_CHROME ? 'no-store' : 'default' }
+  getKey() { return this.url }
+  async fetch(offset, length, signal, etag) {
+    const r = await fetch(`${this.url}?${this.version}-${offset}`, { signal, cache: this.cache, priority: early ? 'low' : 'auto', headers: { Range: `bytes=${offset}-${offset + length - 1}` } })
+    if (r.status !== 206) throw Error(`${this.url} ${r.status}`)
+    const tag = r.headers.get('ETag')?.match(/^".*/)?.[0]
+    this.check(etag, tag)
+    return { data: await r.arrayBuffer(), etag: tag }
+  }
+  check(etag, tag) {                             // the file was replaced since the table of contents was read: PMTiles then starts again
+    if (!etag || !tag || etag === tag) return
+    this.head = null; this.cache = 'reload'
+    throw new pmtiles.EtagMismatch('The map file has changed.')
+  }
+  start() {
+    if (!this.head) { const p = this.head = this.fetch(0, HEAD); p.catch(() => { if (this.head === p) this.head = null }) }
+    return this.head
+  }
+  async getBytes(offset, length, signal, etag) {
+    if (offset + length > HEAD) return this.fetch(offset, length, signal, etag)
+    const head = await this.start()
+    this.check(etag, head.etag)
+    return { data: head.data.slice(offset, offset + length), etag: head.etag }
+  }
+}
+const archive = (file, version) => new pmtiles.PMTiles(new Parts(new URL(file, import.meta.url).href, version))
 // Two maps on one scale: straight overhead, and the average over the whole visible sky. 22 is a natural sky in both.
-const MAPS = { overhead: archive('data/sky.pmtiles'), whole: archive('data/allsky.pmtiles') }
+// Raise a file's number when the file is replaced.
+const MAPS = { overhead: archive('data/sky.pmtiles', 1), whole: archive('data/allsky.pmtiles', 1) }
+/** Fetches the table of contents of a map ahead of its first tile. */
+export const prepare = view => MAPS[view].source.start().catch(() => {})
 const cache = new Map()
 
 /** Brightness bytes for one tile, or null where the map has no data. */
@@ -27,13 +62,13 @@ function tile(view, z, x, y) {
 
 const mag = v => 16 + (v - 1) * .025
 
-/** Brightness at a point for 'overhead' or 'whole', or null where the map has no data. */
-export async function skyAt(view, lng, lat) {
-  const n = T << Z, s = Math.sin(lat * Math.PI / 180)
+/** Brightness at a point for 'overhead' or 'whole', or null where the map has no data. Tiles of a lower zoom `z` hold averages. */
+export async function skyAt(view, lng, lat, z = Z) {
+  const n = T << z, s = Math.sin(lat * Math.PI / 180)
   const px = Math.floor((((lng + 180) / 360) % 1 + 1) % 1 * n)
   const py = Math.floor((.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)
   if (py < 0 || py >= n) return null
-  const a = await tile(view, Z, Math.floor(px / T), Math.floor(py / T))
+  const a = await tile(view, z, Math.floor(px / T), Math.floor(py / T))
   const v = a && a[(py % T) * T + px % T]
   return v ? mag(v) : null
 }
@@ -64,6 +99,14 @@ const pack = c => new Uint32Array(new Uint8ClampedArray(c).buffer)[0]
 palette[0] = pack(NO_DATA)
 for (let v = 1; v < 256; v++) palette[v] = pack(colour(mag(v)))
 
+/** Starts fetching the tiles of a view before the map itself has loaded. */
+export function preload(view, { center: [lng, lat], zoom }) {
+  const z = Math.min(Z, Math.max(0, Math.round(zoom))), n = 1 << z, size = T * 2 ** (zoom - z), s = Math.sin(lat * Math.PI / 180)
+  const cx = (lng + 180) / 360 * n, cy = (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n, w = innerWidth / 2 / size, h = innerHeight / 2 / size
+  for (let y = Math.max(0, Math.floor(cy - h)); y < Math.min(n, cy + h); y++)
+    for (let x = Math.floor(cx - w); x < cx + w; x++) tile(view, z, (x % n + n) % n, y).catch(() => {})
+}
+
 /** Position along the scale, 0 at the darkest end. Dark skies get more room because small steps matter there. */
 export const along = m => Math.sqrt(Math.min(1, Math.max(0, (DARKEST - m) / (DARKEST - BRIGHTEST))))
 export const gradient = 'linear-gradient(90deg,' + STOPS.map(([m, r, g, b, o]) =>
@@ -71,6 +114,7 @@ export const gradient = 'linear-gradient(90deg,' + STOPS.map(([m, r, g, b, o]) =
 
 /** MapLibre protocol: sky://view/z/x/y gives the coloured picture of a tile. */
 export async function skyProtocol({ url }) {
+  early = false
   const [view, ...zxy] = url.slice(6).split('/')
   const a = await tile(view, ...zxy.map(Number)), image = new ImageData(T, T), out = new Uint32Array(image.data.buffer)
   if (a) for (let i = 0; i < out.length; i++) out[i] = palette[a[i]]

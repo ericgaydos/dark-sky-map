@@ -46,7 +46,7 @@ function layer(info, world, base) {
   const x = lng => (lng + 180) / 360, y = lat => .5 - Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI)
   const key = i => info.hours[i].replace(/[-T]/g, '').slice(0, 10)
   const folders = [world && world.folder + '/', info.folder + '/'], nights = [world?.tonight, info.folder + '/tonight.webp'], sizes = [world?.size ?? [1, 1], info.size]
-  let gl, map, program, quad, vao, where, blank
+  let gl, map, program, quad, vao, where, blank, broken = false
   const textures = new Map()                     // file name to { texture, ready }
   const scans = [null, null]                     // the satellite pictures on screen: { hour, picture, file }
   function picture(file, grey) {
@@ -85,8 +85,8 @@ function layer(info, world, base) {
   }
   return {
     id: 'weather', type: 'custom', renderingMode: '2d', time: 0, clouds: 0, tint: 0,
-    onAdd(m, context) {
-      map = m; gl = context
+    onAdd(m, context) { map = m; gl = context },
+    build() {                                    // only once there is something to draw, because it holds up the page for a moment
       const shader = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); return s }
       program = gl.createProgram()
       gl.attachShader(program, shader(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAGMENT))
@@ -103,6 +103,8 @@ function layer(info, world, base) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     },
     needed,
+    /** Whether the pictures for an hour position are here. */
+    ready(time) { const i = Math.min(Math.floor(time), last - 1); return needed().every((on, k) => !on || hourSet(k, i).every(p => p.texture)) },
     /** Resolves when the pictures that the view needs for an hour position are ready to draw. */
     load(time) { const i = Math.min(Math.floor(time), last - 1); return Promise.all(needed().flatMap((on, k) => on ? hourSet(k, i).map(p => p.ready) : [])) },
     /** Shows a satellite picture for the hours around its scan. `k` is 0 for the world and 1 for the US. */
@@ -130,7 +132,8 @@ function layer(info, world, base) {
         clears = kinds.map(k => need[k] ? picture(nights[k], true) : null)
         has = clears.map(c => c?.texture ? 1 : 0)
       }
-      if (!has[0] && !has[1]) return
+      if (!has[0] && !has[1] || broken) return
+      if (!program) try { this.build() } catch (e) { broken = true; console.warn(e); return }
       const real = kinds.map(k => this.clouds && has[k] ? this.real(k, time) : 0)
       gl.useProgram(program); gl.bindVertexArray(vao)
       const bind = { before: kinds.map(k => sets[k][0]), after: kinds.map(k => sets[k][1]), drift: kinds.map(k => sets[k][2]), clear: clears, scan: kinds.map(k => real[k] ? scans[k].picture : null) }
@@ -176,6 +179,7 @@ const hourOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
 /** Adds the weather controls to `box` and the weather layer under the map layer `below`. Does nothing without a current forecast.
  *  `read(key)` and `save(key, value)` keep the choices in the page address: sky (clouds or tonight), time and menu (open). */
 export async function setupWeather(map, box, { base, below, now = Date.now(), notice = () => {}, read = () => undefined, save = () => {} }) {
+  const styled = map.getLayer(below) ? null : new Promise(done => map.once('style.load', done))
   const about = file => fetch(base + file, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)
   let [info, world] = await Promise.all([about('latest.json'), about('world.json')])
   if (!info) return
@@ -183,8 +187,8 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   if (now > until - HOUR) return                 // the forecast has run out: show no weather rather than old weather
   if (world && !(Date.parse(world.until) >= until)) world = null
   const pictures = layer(info, world, base)
-  const add = () => map.addLayer(pictures, map.getLayer(below) ? below : undefined)
-  if (map.isStyleLoaded()) add(); else await new Promise(done => map.once('load', () => { add(); done() }))
+  await styled                                   // not the map's 'load', which waits for every tile on screen
+  map.addLayer(pictures, map.getLayer(below) ? below : undefined)
 
   const button = (id, text, colour) => { const b = el('button', { type: 'button', id, ariaPressed: 'false' }, el('i', {}), text); b.firstChild.style.background = colour; return b }
   const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Cloudy tonight', `rgb(${CLOUD})`)
@@ -276,38 +280,50 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) satellite() })
 
+  let written = 0
   function show(t) {
     at = t
     pictures.time = (t - from) / HOUR
     slider.value = (t - from) / 6e4
-    const round = Math.round(t / 3e5) * 3e5, text = clock.format(round)
+    map.triggerRepaint()
+    const round = Math.round(t / 3e5) * 3e5
+    if (round === written) return                // while playing, the text changes far less often than the picture
+    written = round
+    const text = clock.format(round)
     time.replaceChildren(text, el('small', { textContent: ' ' + zone }))
     named()
     slider.ariaValueText = `${text} ${zone}`
     label()
-    map.triggerRepaint()
   }
   const failed = () => { setPlaying(false); notice('The cloud pictures did not load. Check your connection and try again.') }
   let ahead = false
-  async function loadAll() {                     // the hour on screen first, then the rest in order
+  async function loadAll() {                     // the hour on screen first, then those after it, three at a time
     await pictures.load(pictures.time)
     if (ahead) return
     ahead = true
-    try { for (let i = 0; i < info.hours.length - 1; i++) await pictures.load(i) } catch (e) { ahead = false; throw e }
+    const n = info.hours.length - 1, first = Math.floor(pictures.time)
+    let next = 0
+    const some = async () => { while (ahead && next < n) await pictures.load((first + next++) % n) }
+    try { await Promise.all([some(), some(), some()]) } catch (e) { ahead = false; throw e }
   }
-  function frame(stamp) {
-    if (!playing) return
+  let run = 0
+  function frame(stamp, mine) {
+    if (!playing || mine !== run) return
     const dt = Math.min(100, stamp - previous)
     previous = stamp
-    const next = at + dt / 1000 * SPEED * HOUR
-    show(next >= until ? from : next)
-    requestAnimationFrame(frame)
+    let next = at + dt / 1000 * SPEED * HOUR
+    if (next >= until) next = from
+    if (pictures.ready((next - from) / HOUR)) show(next)      // else it waits for the next hour to arrive
+    requestAnimationFrame(t => frame(t, mine))
   }
   function setPlaying(on) {
     playing = on
     play.classList.toggle('playing', on); play.ariaLabel = on ? 'Pause' : 'Play'
     remember()
-    if (on) loadAll().then(() => { previous = performance.now(); requestAnimationFrame(frame) }, failed)
+    const mine = ++run
+    if (!on) return
+    loadAll().catch(failed)
+    pictures.load(pictures.time).then(() => { previous = performance.now(); requestAnimationFrame(t => frame(t, mine)) }, failed)
   }
   function remember() {                          // the time is kept only once someone has chosen one, and not while it is running
     save('sky', pictures.clouds ? 'clouds' : pictures.tint ? 'tonight' : '')

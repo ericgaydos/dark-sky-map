@@ -14,6 +14,12 @@ const label = (id, layer, size, color, extra = {}, layout = {}) => ({ id, type: 
 const sky = { type: 'raster', tiles: ['sky://whole/{z}/{x}/{y}'], tileSize: 512, maxzoom: 7,
   attribution: 'Light: <a href="https://eogdata.mines.edu/products/vnl/">EOG VIIRS</a> 2024-25 | Towns: <a href="https://www.geonames.org/">GeoNames</a>' }
 
+/** Where the map opens: the place in the address, or the United States. */
+export function opening() {
+  const [zoom, lat, lng] = location.hash.match(/[#&]map=([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)/)?.slice(1).map(Number) ?? [innerWidth < 640 ? 2.6 : 3.7, 39, -96]
+  return { center: [lng, lat], zoom }
+}
+
 export const style = {
   version: 8,
   glyphs: `${HOST}/fonts/{fontstack}/{range}.pbf`,

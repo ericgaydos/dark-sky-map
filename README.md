@@ -8,7 +8,7 @@ Live at https://ericgaydos.github.io/dark-sky-map/
 
 | Path | What it is |
 |---|---|
-| `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `app.js` joins them. |
+| `index.html`, `style.css`, `*.js` | The site. `sky.js` reads and colours the data, `basemap.js` is the map style, `search.js` is the search box, `towns.js` and `match.js` find towns for it, `app.js` joins them. |
 | `weather.js`, `weather.css` | Tonight's clouds with a time scrubber, and the overlay of places that may cloud over tonight. See below. |
 | `spot.js` | The line about tonight's clear hours for a picked spot. See below. |
 | `weather-service/` | The Netlify service that keeps the forecast pictures current. |
@@ -120,5 +120,17 @@ only) the satellites found such hours clear 86% of the time in the US and 81% el
 
 ## Publishing a change
 
-Browsers keep the page's files for ten minutes. After changing `style.css`, `weather.css`, `app.js`, or a script
-`app.js` loads, raise its `?v=` number in `index.html` or `app.js`, so that a reload gets the new files at once.
+Browsers keep the page's files for ten minutes. Raise the `?v=` number of a changed file wherever it is mentioned, in `index.html` and in `app.js`, so
+that a reload gets the new one at once. The numbers for one file must be the same in both, or the browser fetches it twice.
+
+After replacing `data/sky.pmtiles` or `data/allsky.pmtiles`, raise that file's number in `MAPS` at the top of `sky.js`, so that saved parts of the old file
+are not mixed with the new one, and then raise the `?v=` number of `sky.js` as above.
+
+## How it loads quickly
+
+- `index.html` asks for every script, the font and the first brightness tiles at once, before the map program has arrived. If MapLibre is updated,
+  change the version in the address of its worker there too.
+- Each brightness tile is fetched under its own address (`allsky.pmtiles?`, the data number and the position), because browsers that cache fetch the parts of one
+  address one after another. GitHub ignores what follows the question mark.
+- The town list is read in a worker (`towns.js`, `match.js`), so opening the search box does not freeze a phone.
+- The cloud controls appear without waiting for the map to finish. The cloud pictures are only fetched when they are turned on.

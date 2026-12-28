@@ -10,8 +10,25 @@
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css?v=4">
 <link rel="stylesheet" href="weather.css?v=2">
+<!-- Everything the first picture needs is asked for at once. Otherwise the browser finds these one after another. -->
+<link rel="modulepreload" href="vendor/maplibre-gl.mjs">
+<link rel="modulepreload" href="basemap.js?v=3">
+<link rel="modulepreload" href="search.js?v=3">
+<link rel="modulepreload" href="match.js">
+<link rel="modulepreload" href="sky.js?v=3">
+<link rel="modulepreload" href="spot.js?v=1">
+<link rel="modulepreload" href="weather.js?v=3">
+<link rel="preload" as="fetch" crossorigin href="https://tiles.openfreemap.org/planet">
+<link rel="preload" as="fetch" crossorigin href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf">
+<link rel="preconnect" crossorigin href="https://dark-sky-weather.netlify.app">
 <script src="vendor/pmtiles.js" defer></script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module">
+import { opening } from './basemap.js?v=3'
+import { preload } from './sky.js?v=3'
+preload('whole', opening())
+fetch('vendor/maplibre-gl-worker.mjs?v=6.23.1', { priority: 'low' }).then(r => r.arrayBuffer()).catch(() => {})     // MapLibre finds it in the browser's cache
+</script>
+<script type="module" src="app.js?v=5"></script>
 </head>
 <body>
 <div id="map"></div>
