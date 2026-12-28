@@ -5,7 +5,7 @@ const HOUR = 3600e3, SPEED = 1.1                 // forecast hours per second wh
 const KEEP = .25, GONE = 2                       // hours after a satellite scan until it starts to give way to the forecast, and has done so
 
 const CLOUD = [225, 230, 238]
-const SHADE = .8                                 // the most opacity of "Cloud cover tonight", which leaves likely clear places unmarked
+const SHADE = .8                                 // the most opacity of "Cloudy tonight", which leaves likely clear places unmarked
 
 const vec = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`
 const VERTEX = `#version 300 es
@@ -147,8 +147,9 @@ const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).forma
 const minutes = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const hourOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
 
-/** Adds the weather controls to `box` and the weather layer under the map layer `below`. Does nothing without a current forecast. */
-export async function setupWeather(map, box, { base, below, now = Date.now(), notice = () => {} }) {
+/** Adds the weather controls to `box` and the weather layer under the map layer `below`. Does nothing without a current forecast.
+ *  `read(key)` and `save(key, value)` keep the choices in the page address: sky (clouds or tonight), time and menu (open). */
+export async function setupWeather(map, box, { base, below, now = Date.now(), notice = () => {}, read = () => undefined, save = () => {} }) {
   const info = await fetch(base + 'latest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)
   if (!info) return
   const from = Date.parse(info.hours[0]), until = Date.parse(info.hours.at(-1)), span = until - from
@@ -158,7 +159,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   if (map.isStyleLoaded()) add(); else await new Promise(done => map.once('load', () => { add(); done() }))
 
   const button = (id, text, colour) => { const b = el('button', { type: 'button', id, ariaPressed: 'false' }, el('i', {}), text); b.firstChild.style.background = colour; return b }
-  const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Cloud cover tonight', `rgb(${CLOUD})`)
+  const cloudsButton = button('clouds', 'Clouds', `rgb(${CLOUD})`), clearButton = button('clear', 'Cloudy tonight', `rgb(${CLOUD})`)
   const icon = (path, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   const opener = el('button', { type: 'button', id: 'weather-open', ariaExpanded: 'false' }), brief = el('span', { textContent: 'Clouds' })
   opener.innerHTML = icon('M7 18.5h10a4 4 0 0 0 .6-7.95A5.75 5.75 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z', 22)
@@ -177,7 +178,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   box.replaceChildren(opener, options)
   box.hidden = false
   let opened = false
-  function expand(on) {                          // closing the panel leaves the overlays on the map
+  function expand(on, focus = true) {                          // closing the panel leaves the overlays on the map
     options.hidden = !on; opener.hidden = on
     opener.ariaExpanded = String(on)
     box.classList.toggle('open', on)
@@ -185,7 +186,8 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')
     if (on && credits && innerWidth <= 640) { credits.classList.remove('maplibregl-compact-show'); credits.removeAttribute('open') }   // as the map itself does once it is moved
     opened ||= on
-    ;(on ? closer : opener).focus({ preventScroll: true })
+    save('menu', on ? 'open' : '')
+    if (focus) (on ? closer : opener).focus({ preventScroll: true })
   }
   opener.onclick = () => expand(true)
   closer.onclick = () => expand(false)
@@ -214,7 +216,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     age.title = real === 1 ? `Scanned at ${minutes.format(seen)}` : `${hourOnly.format(Date.parse(info.run))} forecast`
   }
   // The closed button says what is on the map.
-  const named = () => { brief.textContent = pictures.clouds ? 'Clouds, ' + minutes.format(Math.round(at / 3e5) * 3e5) : pictures.tint ? 'Cloud cover tonight' : 'Clouds' }
+  const named = () => { brief.textContent = pictures.clouds ? 'Clouds, ' + minutes.format(Math.round(at / 3e5) * 3e5) : pictures.tint ? 'Cloudy tonight' : 'Clouds' }
   let asking = 0
   async function satellite(tries = 4) {          // the newest scan, looked for only while the clouds are on screen
     clearTimeout(asking)
@@ -264,7 +266,12 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   function setPlaying(on) {
     playing = on
     play.classList.toggle('playing', on); play.ariaLabel = on ? 'Pause' : 'Play'
+    remember()
     if (on) loadAll().then(() => { previous = performance.now(); requestAnimationFrame(frame) }, failed)
+  }
+  function remember() {                          // the time is kept only once someone has chosen one, and not while it is running
+    save('sky', pictures.clouds ? 'clouds' : pictures.tint ? 'tonight' : '')
+    if (!playing) save('time', pictures.clouds && moved ? new Date(Math.round(at / 3e5) * 3e5).toISOString().slice(0, 16) + 'Z' : '')
   }
   function toggle(b, name, on) {
     b.ariaPressed = String(on)
@@ -272,6 +279,7 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
     opener.classList.toggle('on', pictures.clouds + pictures.tint > 0)
     named()
     label()
+    remember()
     map.triggerRepaint()
   }
   // Only one of the two is on at a time, because both are drawn as cloud.
@@ -281,6 +289,17 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   clearButton.onclick = () => setClear(clearButton.ariaPressed !== 'true')
   play.onclick = () => { moved = true; setPlaying(!playing) }
   slider.oninput = () => { moved = true; if (playing) setPlaying(false); show(from + slider.value * 6e4) }
-  show(at)
-  return { setClouds, setClear, show, info }
+  slider.onchange = remember
+  function restore() {                           // a time that this forecast does not cover becomes the present
+    const chosen = read('sky'), t = Date.parse(read('time')), menu = read('menu') === 'open'
+    setPlaying(false)
+    moved = t >= from && t <= until
+    show(moved ? t : Math.max(from, Math.min(Date.now(), until)))
+    setClouds(chosen === 'clouds')
+    setClear(chosen === 'tonight')
+    opened ||= Boolean(chosen) || menu
+    expand(menu, false)
+  }
+  restore()
+  return { setClouds, setClear, show, restore, info }
 }

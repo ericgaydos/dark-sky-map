@@ -38,7 +38,7 @@ On 12 December nights the satellite picture beat the forecast only for about tha
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
 are a smooth guess, not extra forecast detail.
 
-"Cloud cover tonight" shades the places that may cloud over and leaves unmarked those with at least a
+"Cloudy tonight" shades the places that may cloud over and leaves unmarked those with at least a
 70% chance of staying clear for 90% or more of tonight's dark hours, sun at least 18 degrees below the horizon. The chance comes from the average and the highest cloud forecast of the night within about 40 km. It was
 fitted to 28 nights through 2026, using the forecast made at 22 UTC and the satellite's cloud mask. On nights left out of the fit, 88% of the
 unmarked area did stay clear, and under 2% was cloudy for more than half the night. The edge of the
@@ -87,3 +87,9 @@ this is a score for comparison, not a reading that a meter would give.
 
 Light data: Earth Observation Group, Colorado School of Mines (VIIRS). Base map: OpenFreeMap, OpenMapTiles and
 OpenStreetMap contributors (ODbL). Towns: GeoNames (CC BY 4.0). Elevation in the model: AWS Terrain Tiles.
+
+## Links
+
+The part of the address after `#` holds what is on screen, so a copied link opens the same view: `map` (zoom, latitude, longitude), `p` and
+`name` (the picked spot), `view=whole`, `sky=clouds` or `sky=tonight`, `time` (UTC, once someone has moved the slider) and `menu=open`. A
+time that the current forecast does not cover opens at the present.

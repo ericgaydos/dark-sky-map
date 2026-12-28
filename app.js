@@ -69,12 +69,13 @@ function setView(v) {
 }
 $('views').onchange = e => { setView(e.target.value); setAddress('view', view === 'whole' ? 'whole' : '') }
 
-async function pick({ lng, lat, name, detail }) {
+async function pick({ lng, lat, name, detail, share = true }) {
   const mine = ++turn
   lng = ((lng + 180) % 360 + 360) % 360 - 180
   marker.setLngLat([lng, lat]).addTo(map)
   const spot = `${lat.toFixed(4)}, ${lng.toFixed(4)}`
   setAddress('p', `${lat.toFixed(4)},${lng.toFixed(4)}`)
+  setAddress('name', share && name ? name.replace(/[\s&#%+=]+/g, ' ').trim().replaceAll(' ', '+') : '')   // MapLibre rewrites escaped characters
   let overhead, whole
   try { [overhead, whole] = await Promise.all([skyAt('overhead', lng, lat), skyAt('whole', lng, lat)]) } catch {
     if (mine === turn) $('reading').replaceChildren(el('p', { id: 'where' }, 'The sky brightness here did not load. Check your connection and pick the spot again.'))
@@ -102,8 +103,12 @@ async function pick({ lng, lat, name, detail }) {
       el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lng.toFixed(5)}`, target: '_blank', rel: 'noopener', textContent: 'Directions' }), copy))
 }
 
-// The address keeps the picked point and the view next to the map position MapLibre writes, so a copied link reopens all three.
-const fromHash = key => location.hash.slice(1).split('&').find(s => s.startsWith(key + '='))?.slice(key.length + 1)
+// The address keeps the picked point, the view and the weather choices next to the map position MapLibre writes, so that a shared link
+// opens the same map.
+function fromHash(key) {
+  const value = location.hash.slice(1).split('&').find(s => s.startsWith(key + '='))?.slice(key.length + 1)
+  try { return value && decodeURIComponent(value) } catch { return undefined }
+}
 function setAddress(key, value) {
   const rest = location.hash.slice(1).split('&').filter(s => s && !s.startsWith(key + '='))
   if (value) rest.push(key + '=' + value)
@@ -112,13 +117,13 @@ function setAddress(key, value) {
 function fromAddress() {
   setView(fromHash('view') === 'whole' ? 'whole' : 'overhead')
   const p = fromHash('p')?.match(/^(-?[\d.]+),(-?[\d.]+)$/)
-  if (p && Math.abs(p[1]) <= 90) pick({ lat: +p[1], lng: +p[2] })
+  if (p && Math.abs(p[1]) <= 90) pick({ lat: +p[1], lng: +p[2], name: fromHash('name')?.replaceAll('+', ' ').trim().slice(0, 80) })
 }
 fromAddress()
 addEventListener('hashchange', fromAddress)
 
 map.on('click', e => pick(e.lngLat))
-locate.on('geolocate', e => pick({ lat: e.coords.latitude, lng: e.coords.longitude, name: 'Your location' }))
+locate.on('geolocate', e => pick({ lat: e.coords.latitude, lng: e.coords.longitude, name: 'Your location', share: false }))
 locate.on('error', () => notice('Your location is not available. Allow location for this site in your browser, or search for a place.'))
 
 // With a mouse, the mark on the scale follows the pointer.
@@ -142,6 +147,7 @@ setupSearch(p => {
 })
 
 const WEATHER = 'https://dark-sky-weather.netlify.app/weather/'      // see weather-service/
-setupWeather(map, $('weather'), { base: WEATHER, below: 'river', notice }).catch(e => console.warn(e))
+setupWeather(map, $('weather'), { base: WEATHER, below: 'river', notice, read: fromHash, save: setAddress })
+  .then(weather => { if (weather) addEventListener('hashchange', weather.restore) }).catch(e => console.warn(e))
 new ResizeObserver(() => document.documentElement.style.setProperty('--weather-height', $('weather').offsetHeight + 'px')).observe($('weather'))
 new ResizeObserver(() => document.documentElement.style.setProperty('--panel-height', $('panel').offsetHeight + 'px')).observe($('panel'))
