@@ -36,9 +36,13 @@ On 12 December nights the satellite picture beat the forecast only for about tha
 `tools/make_weather.py weather` writes the same files on your own computer. To use those, set `WEATHER` in `app.js` to `weather/`.
 
 The forecast has one picture an hour. Between hours, `weather.js` moves the clouds along an estimated drift, so the positions in between
-are a smooth guess, not extra forecast detail. "Clear tonight" shows the share of the dark hours, sun at least 18 degrees below the horizon,
-with 30% cloud or less. It is lilac because the light pollution colours do not use that hue.
-Its edges are blurred on purpose: the forecast cannot say exactly where the clear sky ends.
+are a smooth guess, not extra forecast detail.
+
+"Clear tonight" covers the places with at least a 70% chance of staying clear for 90% or more of tonight's dark hours, sun at least
+18 degrees below the horizon. The chance comes from the average and the highest cloud forecast of the night within about 40 km. It was
+fitted to 28 nights through 2026, using the forecast made at 22 UTC and the satellite's cloud mask. On nights left out of the fit, 88% of the
+covered area did stay clear, and under 2% was cloudy for more than half the night. The colour is even inside the area, and its edge fades out
+between 80% and 60%. It is lilac because the light pollution colours do not use that hue.
 
 ## The navigator
 

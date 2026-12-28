@@ -8,7 +8,7 @@ Pictures are in the Web Mercator projection, so the map can draw them without re
   <run>/cloud-<hour>.webp  grey level = cloud cover, 0 to 100 percent
   <run>/drift-<hour>.png   how far cloud moves from this hour to the next: red = east, green = south, 128 = none,
                            in steps of a quarter picture point. The page uses it to move clouds between hours.
-  <run>/clear.webp         grey level = share of tonight's dark hours forecast clear
+  <run>/likely.webp        grey level = chance that the night stays clear
   latest.json              names the current run; written last, so a page never sees half a run
 """
 import datetime as dt, json, re, shutil, sys, urllib.error, urllib.request
@@ -22,8 +22,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 BUCKET = 'https://noaa-nbm-grib2-pds.s3.amazonaws.com'
 WEST, EAST, SOUTH, NORTH = -125.5, -66, 24, 50
 STEP = .03                                                     # degrees of longitude per picture point
-CLEAR = 30                                                     # an hour counts as clear at or below this percent
-DARK = -18                                                     # and as dark with the sun at or below this height
+DARK = -18                                                     # an hour is dark with the sun at or below this height
 DRIFT = 16                                                     # picture points per point of the drift pictures
 GRID = '+proj=lcc +lat_0=25 +lon_0=-95 +lat_1=25 +lat_2=25 +R=6371200 +units=m'
 LEFT, TOP, CELL = -3272421.46, 3790842.11, 2539.7              # corner and cell size of the forecast grid, metres
@@ -76,7 +75,7 @@ def sampler(lat, lon):
     # The forecast grid is curved, so the picture's corners reach past it. Fade to nothing there.
     rim = np.minimum(np.minimum(at[0], 1596 - at[0]), np.minimum(at[1], 2344 - at[1]))
     inside = np.clip(rim / 20, 0, 1)
-    return lambda field: map_coordinates(field, at, order=1, mode='nearest') * inside, inside
+    return lambda field: map_coordinates(field, at, order=1, mode='nearest'), inside
 
 def drift(a, b):
     """Movement of the cloud pattern between two hours, in picture points, smoothed to the scale of weather systems."""
@@ -105,7 +104,8 @@ def main(out):
     lon = WEST + (np.arange(w) + .5) * STEP
     LON, LAT = np.meshgrid(lon, lat)
     here, inside = sampler(LAT, LON)
-    cover = np.stack([np.clip(here(f), 0, 100) for f in fields])
+    raw = np.stack([np.clip(here(f), 0, 100) for f in fields])
+    cover = raw * inside
 
     name = f'{run:%Y%m%d%H}'
     folder = out / name
@@ -116,15 +116,17 @@ def main(out):
         f = np.clip(np.rint(drift(a, b) * 4 + 128), 0, 255).astype(np.uint8)
         Image.fromarray(np.dstack([f, np.zeros(f.shape[:2], np.uint8)])).save(folder / f'drift-{t:%Y%m%d%H}.png')
 
+    # Chance that at least 90% of the dark hours stay clear. See weather-service/lib/forecast.js, which does the same.
     dark = np.stack([sun_height(t, LAT, LON) <= DARK for t in hours])
-    share = (dark & (cover <= CLEAR)).sum(0) / np.maximum(dark.sum(0), 1)
-    # The forecast cannot place the edge of the clear sky exactly, so the overlay is blurred by about 40 km each way.
-    Image.fromarray(np.rint(gaussian_filter(share * inside, 14) * 255).astype(np.uint8)).convert('RGB').save(folder / 'clear.webp', quality=85, method=6)
+    near = np.stack([gaussian_filter(c, 8.8) for c in raw])
+    mean, most = (near * dark).sum(0) / np.maximum(dark.sum(0), 1), (near * dark).max(0)
+    likely = dark.any(0) / (1 + np.exp(1.674 * np.log1p(mean) + 1.094 * np.log1p(most) - 8.061))
+    Image.fromarray(np.rint(likely * inside * 255).astype(np.uint8)).convert('RGB').save(folder / 'likely.webp', quality=90, method=6)
 
     stamp = lambda t: f'{t:%Y-%m-%dT%H:%MZ}'
-    text = json.dumps({'version': 1, 'run': stamp(run), 'made': stamp(now), 'folder': name, 'hours': [stamp(t) for t in hours],
+    text = json.dumps({'version': 2, 'run': stamp(run), 'made': stamp(now), 'folder': name, 'hours': [stamp(t) for t in hours],
         'bounds': [WEST, SOUTH, EAST, NORTH], 'size': [w, h],
-        'clear_at_most': CLEAR, 'sun_below': DARK}, indent=1)
+        'sun_below': DARK}, indent=1)
     (out / 'latest.tmp').write_text(text)
     (out / 'latest.tmp').replace(out / 'latest.json')
     for old in out.iterdir():                                  # keep the previous runs for pages that are still open

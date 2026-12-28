@@ -5,9 +5,10 @@ const HOUR = 3600e3, SPEED = 1.1                 // forecast hours per second wh
 const KEEP = .25, GONE = 2                       // hours after a satellite scan until it starts to give way to the forecast, and has done so
 
 // Lilac is the one soft hue the sky colours do not use, so it reads as weather and not as light pollution.
-// It has no steps or outline: a forecast cannot say where the clear sky ends, so the colour fades out instead.
 const LILAC = [196, 178, 206], CLOUD = [225, 230, 238]
-const CLEAR_FROM = .1, CLEAR_TO = .95, CLEAR_MOST = .36              // share of the dark hours forecast clear, and the most opacity
+// One even colour covers the places likely to stay clear all night. Its edge lies at a 70% chance and fades out over
+// this range, because a forecast cannot say exactly where the clear sky ends.
+const CHANCE_FROM = .6, CHANCE_TO = .8, TINT = .3
 
 const vec = c => `vec3(${c.map(v => (v / 255).toFixed(4))})`
 const VERTEX = `#version 300 es
@@ -27,7 +28,7 @@ float soft(sampler2D s, vec2 uv) {
 void main() {
   vec4 sum = vec4(0.);
   if (tint > 0.) {
-    float a = ${CLEAR_MOST} * smoothstep(${CLEAR_FROM}, ${CLEAR_TO}, soft(clear, at)) * tint;
+    float a = ${TINT} * smoothstep(${CHANCE_FROM}, ${CHANCE_TO}, soft(clear, at)) * tint;
     sum = vec4(${vec(LILAC)} * a, a);
   }
   if (clouds > 0.) {
@@ -104,7 +105,7 @@ function layer(info, base) {
     },
     /** How much of the picture at an hour position comes from the satellite, 0 to 1. */
     real(time) { return scan ? Math.min(1, Math.max(0, (scan.hour + GONE - time) / (GONE - KEEP))) : 0 },
-    loadClear() { return picture('clear.webp', true).ready },
+    loadClear() { return picture('likely.webp', true).ready },
     render(_, args) {
       const i = Math.min(Math.floor(this.time), last - 1), a = hour, use = []
       let clouds = this.clouds, tint = this.tint
@@ -113,7 +114,7 @@ function layer(info, base) {
         if (set.every(p => p.texture)) this.shown = { set, t: this.time - i, time: this.time }
         if (!this.shown) clouds = 0              // while loading, the last complete picture stays up
       }
-      const clear = tint ? picture('clear.webp', true) : null
+      const clear = tint ? picture('likely.webp', true) : null
       if (!clear?.texture) tint = 0
       if (!clouds && !tint) return
       const any = clear?.texture || this.shown.set[0].texture
@@ -173,8 +174,8 @@ export async function setupWeather(map, box, { base, below, now = Date.now(), no
   const slider = el('input', { type: 'range', id: 'scrub', min: 0, max: span / 6e4, step: 5, ariaLabel: 'Forecast time' })
   const ticks = el('div', { id: 'hours', ariaHidden: 'true' }), sky = el('div', { id: 'night', ariaHidden: 'true' })
   const scrubber = el('div', { id: 'scrubber', hidden: true }, play, el('div', { id: 'track' }, el('div', { id: 'when' }, time, age), el('div', { id: 'rail' }, sky, slider), ticks))
-  const key = el('div', { id: 'key', hidden: true }, el('p', { textContent: 'Clear dark hours tonight' }), el('i', {}), el('span', { textContent: 'Few' }), el('span', { textContent: 'All' }))
-  key.children[1].style.background = `linear-gradient(90deg, rgba(${LILAC},0), rgba(${LILAC},.8))`
+  const key = el('div', { id: 'key', hidden: true }, el('i', {}), 'Likely to stay clear all night')
+  key.firstChild.style.background = `rgba(${LILAC},.55)`
   const options = el('div', { id: 'weather-options', hidden: true }, el('div', { id: 'weather-buttons' }, cloudsButton, clearButton, closer), scrubber, key)
   box.replaceChildren(opener, options)
   box.hidden = false
